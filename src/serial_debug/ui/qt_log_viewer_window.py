@@ -1894,7 +1894,9 @@ class _FilterWorker(QObject):
                     scan_ln = ln if len(ln) <= FILTER_MAX_LINE_LEN \
                         else ln[:FILTER_MAX_LINE_LEN]
                     if match_mode == 'fuzzy':
-                        if text not in scan_ln:
+                        # 多关键词 AND：空格分隔，每个词都命中才算匹配
+                        # （单词时退化为普通子串包含，行为不变）
+                        if _fuzzy_match_static(text, scan_ln):
                             continue
                     elif match_mode == 'exact':
                         if scan_ln.strip() != text:
@@ -1907,6 +1909,18 @@ class _FilterWorker(QObject):
                             f'{len(filtered)} / {total} 行')
         except Exception as e:
             self.error.emit(epoch, f'筛选异常：{e}')
+
+
+def _fuzzy_match_static(text: str, line: str) -> bool:
+    """模糊匹配纯函数：空格分隔多关键词 AND 语义，单词退化为子串包含。
+
+    'LIFT hall' → 行内须同时含 'LIFT' 与 'hall'（任意顺序）。
+    全是空白则视为无条件（不用于过滤，调用方 text 为空时不会走到这）。
+    """
+    terms = text.split()
+    if not terms:
+        return False
+    return all(t in line for t in terms)
 
 
 def _level_filter_static(level_idx: int, line: str, tag: str) -> bool:
@@ -2195,7 +2209,8 @@ class _QtFilterPanel(QDockWidget):
         v.addWidget(mode_row)
         # 关键字 Entry + Label 同行
         self._regex_edit = QLineEdit()
-        self._regex_edit.setPlaceholderText('输入关键字（回车应用）')
+        self._regex_edit.setPlaceholderText(
+            '输入关键字（回车应用；模糊模式空格分隔=同时包含）')
         self._regex_edit.returnPressed.connect(self._apply_filter)
         regex_row = QWidget()
         rl = QHBoxLayout(regex_row)
