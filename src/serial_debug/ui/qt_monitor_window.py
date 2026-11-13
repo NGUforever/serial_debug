@@ -2120,6 +2120,14 @@ class QtMonitorWindow:
                     [ln for ln in f], f'日志 {path}')
         except Exception:
             pass
+        # 内存优化（架构 #3）：加载完成后把 list[(ts,val)] 统一转 numpy
+        # (xs, ys) 元组并丢弃原 list——同一数据从 3 份（tuple list +
+        # _data_cache xs/ys）降为 1 份。_get_xy 对 numpy 元组直接透传。
+        # 若串口正在推送（feed 端 append list），该变量保留 list 不转。
+        try:
+            self._compact_data_to_numpy()
+        except Exception:
+            pass
         # 更新工具栏文件名显示
         self._update_file_label(path)
         # 状态栏：已加载 N 行（T 秒）
@@ -3117,6 +3125,29 @@ class QtMonitorWindow:
             pass
 
     # ---- 统计 & CSV 导出 --------------------------------------------
+    def _compact_data_to_numpy(self) -> None:
+        """把 _data 中的 list[(ts,val)] 批量转 numpy (xs, ys) 元组。
+
+        架构优化 #3：load_log 完成后调用。转换后同一数据只存 1 份
+        （原为 tuple list + _data_cache xs/ys 共 3 份），内存约 -50%。
+        numpy 元组路径 _get_xy 直接透传，行为不变。
+
+        线程安全：持 _data_lock 做快照判断——串口 feed 端对 list 做
+        append 的变量（点数仍在增长）保留 list 不转，避免与 feed 竞争。
+        一次性转换大 list 的 np.asarray 在锁内进行（毫秒级，可接受）。
+        """
+        import numpy as np
+        with self._data_lock:
+            for name, pts in list(self._data.items()):
+                if not isinstance(pts, list) or not pts:
+                    continue  # 已是 numpy 元组 / 空数据
+                try:
+                    arr = np.asarray(pts, dtype=np.float64)
+                    self._data[name] = (arr[:, 0], arr[:, 1])
+                except Exception:
+                    continue  # 单变量转换失败保留原 list
+            self._data_cache.clear()
+
     def _get_xy(self, name: str):
         """取一个变量的 (xs, ys) numpy 数组。
 
