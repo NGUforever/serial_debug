@@ -1356,6 +1356,8 @@ class QtMonitorWindow:
         self._refresh_timer = None
         self._max_points = 60_000
         self._data_lock = threading.Lock()  # 保护 _data 的线程安全
+        # 数据代数门控：40ms 定时器刷新时无新数据直接跳过（空闲 CPU→0）
+        self._last_data_snapshot: dict = {}
         # replay 代数：日志查看器 _replay_to_monitor 据此取消旧链
         # （数据被 load_log/清空重置时 +1，旧 replay 检测到代数变化即退出）
         self._replay_generation = 0
@@ -4009,7 +4011,9 @@ class QtMonitorWindow:
         if self._refresh_timer is None:
             # M2: QTimer 必须给 parent，让 Qt 自动随窗口释放，避免无主对象泄露
             self._refresh_timer = QTimer(self._win if hasattr(self, '_win') and self._win is not None else None)
-            self._refresh_timer.timeout.connect(self._refresh_plot)
+            # 定时器刷新走 _refresh_plot_timer：带数据代数门控（无新数据跳过
+            # 全量重画）；显式路径（加载/配置变更/主题）仍直调 _refresh_plot
+            self._refresh_timer.timeout.connect(self._refresh_plot_timer)
         self._refresh_timer.start(40)
 
     def stop_serial(self):
@@ -4127,14 +4131,21 @@ class QtMonitorWindow:
             act.setChecked(n == name)
 
     # ---- 绘制 -------------------------------------------------------
-    def _refresh_plot(self):
-        """刷新所有 plot 的曲线 + 侧栏当前值/在图标记。
+    def _refresh_plot_timer(self):
+        """40ms 定时器入口：数据代数门控，无新数据跳过全量重画。
 
-        对每个 plot：
-          - plot.vars 为空 = 显示 self._data 里全部变量
-          - plot.vars 非空 = 只显示指定变量
-        复用 PlotDataItem：setData() 比每次 plot()+clear() 快 5-10 倍。
-        """
+        侧栏「当前值」列仍需轻量更新（末值变化），但跳过
+        _get_xy+setData+图例+统计标记的全量路径。"""
+        with self._data_lock:
+            snap = {k: len(v) for k, v in self._data.items()}
+        if snap != self._last_data_snapshot:
+            self._last_data_snapshot = snap
+            self._refresh_plot()
+        else:
+            # 无新数据：只刷新侧栏当前值（末值虽不变但 hover/选中态可能变）
+            self._refresh_sidebar_visibility()
+
+    def _refresh_plot(self):
         # 若侧栏行数与 var_meta 不一致（load_log/gen_mock_data 新增了变量）
         # 则先重建侧栏行
         if self._sidebar is not None:
