@@ -21,6 +21,7 @@ import argparse
 import os
 import sys
 import threading
+import time
 from datetime import timedelta, timezone
 
 # 延迟导入 PySide6/pyqtgraph：仅 Qt 窗口实际启动时才加载
@@ -42,6 +43,18 @@ from serial_debug.core.panel_vars import (
 )
 from serial_debug.infra import themes
 from serial_debug.infra.error_log import log_exc
+
+# PySide6 核心符号：_LogLoadWorker 类定义需要 QObject/Signal/Slot。
+# 延迟导入策略下 try-import——无 Qt 环境时退化为 object 占位（类不会被
+# 实例化，load_log 无 GUI 分支也不用 worker）。
+try:
+    from PySide6.QtCore import QObject as _QObject
+    from PySide6.QtCore import Signal as _Signal
+    from PySide6.QtCore import Slot as _Slot
+except ImportError:  # pragma: no cover - 无 Qt 环境
+    _QObject = object
+    _Signal = None
+    _Slot = None
 
 # 日志时间戳统一按北京时间（UTC+8）显示：不依赖 tzdata/系统时区数据库，
 # 避免 PyInstaller 打包版无 tzdata 时 fromtimestamp fallback 到 UTC。
@@ -624,7 +637,7 @@ class _ValidationBridge:
 
     def setup(self, parent_qobj):
         """在主线程调用：创建 QObject + 连接信号。"""
-        from PySide6.QtCore import QObject, Signal, Slot
+        from PySide6.QtCore import QObject, Qt, Signal, Slot
         outer = self
 
         class _Impl(QObject):
@@ -649,6 +662,87 @@ class _ValidationBridge:
             except Exception:
                 pass
 
+
+def _make_log_load_worker_class():
+    """构建 _LogLoadWorker 类（须在 PySide6 可 import 后调用，仅一次）。
+
+    Signal 必须是类属性（PySide6 限制：实例属性 Signal 不生成元对象信号）。
+    本模块对 PySide6 延迟导入（旧 tkinter 主程序无 Qt 也能跑），故用本工厂
+    在首次 _ensure_load_thread 时定义类，模式同 _ValidationBridge._Impl。
+    """
+    from PySide6.QtCore import QObject, Qt, Signal, Slot
+
+    class _LogLoadWorker(QObject):
+        """后台日志解析 worker（QObject + moveToThread，参照日志查看器
+        _FilterWorker）。
+
+        逐行跑 _iter_panel_vars，把 (ts, name, val) 攒成批（每 BATCH 行一次）
+        经 progress 信号回传主线程；主线程槽持 monitor._data_lock 写入 _data
+        （与 v1.2.1 replay 并发修复同一模式）。worker 内绝不碰 UI。
+
+        epoch 防过期：load_log 每次启动 +1，worker 完成信号带 epoch，主线程
+        丢弃过期结果；worker 收到 cancel 后尽快退出（done 不再 emit）。
+        行内容不通过 signal 传递（跨线程 QueuedConnection 深拷贝大 list 会卡
+        主线程），只传轻量批次 (name, ts, val) 三元组 list。
+        """
+        BATCH = 5000
+
+        start_run = Signal(int, str)            # epoch, path（主线程 emit 触发 run）
+        progress = Signal(int, int, int, list)  # epoch, hit_so_far, batch_len, batch
+        done = Signal(int, int, list)           # epoch, total_hit, sample_lines
+        error = Signal(int, str)                # epoch, msg
+
+        def __init__(self):
+            super().__init__()
+            self._cancelled = False
+            self.start_run.connect(self.run, Qt.QueuedConnection)
+
+        def cancel(self):
+            """主线程调用：置取消标志，worker 解析循环检测后退出。"""
+            self._cancelled = True
+
+        @Slot(int, str)
+        def run(self, epoch: int, path: str):
+            """在 worker 线程解析整个日志文件。"""
+            self._cancelled = False
+            try:
+                with open(path, encoding='utf-8', errors='replace') as f:
+                    first_line = f.readline()
+                    header_cols = None
+                    if first_line:
+                        names, _data_text = _parse_plain_text_header(first_line)
+                        if names:
+                            header_cols = names
+                    _CUSTOM_PARSER_STATE['plain_text_header'] = header_cols
+                    f.seek(0)
+                    n = 0
+                    batch: list = []
+                    for line in f:
+                        if self._cancelled:
+                            return  # 过期：不 emit done，主线程已丢弃本次任务
+                        hit = False
+                        try:
+                            for ts, name, val in _iter_panel_vars(line):
+                                batch.append((name, ts, val))
+                                hit = True
+                        except Exception:
+                            pass
+                        if hit:
+                            n += 1
+                        if len(batch) >= self.BATCH:
+                            self.progress.emit(epoch, n, len(batch), batch)
+                            batch = []
+                    # 收尾批（可为空 list，凑整 flush）
+                    self.progress.emit(epoch, n, 0, batch)
+                    self.done.emit(epoch, n, [])
+            except Exception as e:
+                if not self._cancelled:
+                    self.error.emit(epoch, f'{e}')
+
+    return _LogLoadWorker
+
+
+_LOG_LOAD_WORKER_CLS = None  # 首次 _ensure_load_thread 时由工厂填充
 
 def _make_collapsible(groupbox, expanded: bool = True):
     """把 QGroupBox 做成可折叠显示/隐藏（通用小工具，可复用）。
@@ -1369,6 +1463,15 @@ class QtMonitorWindow:
         self._serial_start_ts: float = 0.0
         # 跨线程触发校验（reader 线程不能直接动 UI）
         self._validation_bridge = _ValidationBridge(self._validate_log_format)
+        # 后台日志解析 worker（load_log 用）：独立 QThread + epoch 防过期，
+        # 参照 qt_log_viewer_window._FilterWorker 模式。懒创建（QThread
+        # 需要 QApplication 存在后才安全，而 __init__ 可能在无 GUI 测试中调）。
+        self._load_thread: 'QThread | None' = None
+        self._load_worker: 'object | None' = None
+        self._load_epoch = 0
+        # load_log 主线程 QEventLoop 等待状态：{'epoch', 'loop'}；
+        # 嵌套 load_log / _cancel_load 据此 quit 外层等待循环防挂死
+        self._load_wait: 'dict | None' = None
 
     # ---- 配置持久化 -------------------------------------------------
     def _load_custom_parser_state(self) -> None:
@@ -1828,12 +1931,93 @@ class QtMonitorWindow:
             'warn_max': None,
         }
 
+    def _ensure_load_thread(self) -> None:
+        """懒创建后台解析线程 + worker（须在 QApplication 可用后调用）。"""
+        from PySide6.QtCore import QThread, Qt
+        global _LOG_LOAD_WORKER_CLS
+        if self._load_worker is None:
+            if _LOG_LOAD_WORKER_CLS is None:
+                _LOG_LOAD_WORKER_CLS = _make_log_load_worker_class()
+            # parent 挂 win：窗口销毁时线程对象一并销毁；但销毁前仍需
+            # quit（见 closeEvent），否则 QThread 运行中被析构会 abort
+            parent = self._win
+            self._load_thread = QThread(parent) if parent is not None \
+                else QThread()
+            self._load_worker = _LOG_LOAD_WORKER_CLS()
+            self._load_worker.moveToThread(self._load_thread)
+            self._load_worker.progress.connect(
+                self._on_load_progress, Qt.QueuedConnection)
+            self._load_worker.error.connect(self._on_load_error, Qt.QueuedConnection)
+            self._load_thread.start()
+
+    def _cancel_load(self) -> None:
+        """取消进行中的后台解析（连串口 / 清空 / 关窗 / 二次 load_log 时调）。
+
+        置 worker 取消标志 + 代数 +1 作废在途回调；同时 quit 正在等待
+        worker 的 QEventLoop（嵌套 load_log 场景：内层 load 会作废外层
+        的 epoch，外层 done 永远不匹配，若不主动 quit 外层事件循环会
+        挂死）。外层 load_log 检测到 epoch 已变即返回 0（结果被内层
+        覆盖，符合"最后一次加载生效"语义）。线程对象常驻复用不销毁。
+        """
+        if self._load_worker is not None:
+            self._load_worker.cancel()
+        self._load_epoch += 1  # 作废在途 progress/done 回调
+        lw = getattr(self, '_load_wait', None)
+        if lw is not None:
+            try:
+                lw['loop'].quit()
+            except Exception:
+                pass
+            self._load_wait = None
+
+    def _on_load_progress(self, epoch: int, hit: int, line_idx: int,
+                          batch: list) -> None:
+        """主线程槽：把 worker 攒的一批 (name, ts, val) 写入 _data + 更新进度。
+
+        持 _data_lock 写入（与串口 reader / replay 线程互斥）。epoch 不匹配
+        丢弃（过期回调）。line_idx 仅用于估算进度（此处无总行数，按批节奏
+        显示命中数）。
+        """
+        if epoch != self._load_epoch:
+            return
+        with self._data_lock:
+            for name, ts, val in batch:
+                self._data.setdefault(name, []).append((ts, val))
+                self._register_var(name)
+        win = self._win
+        if win is not None:
+            try:
+                win.statusBar().showMessage(f'加载中… 已命中 {hit} 行')
+            except Exception:
+                pass
+
+    def _on_load_error(self, epoch: int, msg: str) -> None:
+        if epoch != self._load_epoch:
+            return
+        win = self._win
+        if win is not None:
+            try:
+                win.statusBar().showMessage(f'日志解析失败：{msg}', 5000)
+            except Exception:
+                pass
+
     def load_log(self, path: str) -> int:
         """加载日志文件，复用 monitor_window 的 motor/BMS/IMU 解析器。
 
+        2026-11-13 性能优化：解析移到后台 QThread（_LogLoadWorker，
+        参照 qt_log_viewer_window._FilterWorker 模式），主线程不再逐行
+        解析整份日志——100k+ 行大文件加载期间 UI 保持响应。worker 每
+        5000 行攒一批经 progress 信号回传，本类主线程槽持 _data_lock
+        写入 _data（与 v1.2.1 replay 并发修复同一模式）。
+
+        签名与返回值不变（返回最终命中行数 int），调用方
+        （qt_log_viewer._replay_to_monitor 间接路径、
+        _reparse_after_config_change、run）零改动。同步语义通过主线程
+        QEventLoop 等待 worker 完成 + 处理 progress/刷新事件实现。
+
         自动按行内 tag 检测数据类型，变量名加 Panel 前缀（motor./bms./imu.）
-        避免冲突。返回解析命中的行数。加载完成后跑一次格式校验（成功率
-        低于阈值则弹非模态警告 + 状态栏提示）。
+        避免冲突。加载完成后跑一次格式校验（成功率低于阈值则弹非模态警告
+        + 状态栏提示）。
 
         加载完毕后刷新 plot + sidebar：从日志查看器入口的 _replay_to_monitor
         会主动调 _refresh_plot，但 monitor 自身"打开日志"按钮走这条路径，
@@ -1849,39 +2033,101 @@ class QtMonitorWindow:
         首行若为 ``#header#data`` 内联格式，数据部分仍由 _iter_panel_vars
         解析（行首 ``#`` 时取最后一个 ``#`` 后的数据）。
         """
-        # 清数据点（保留 var_meta 配置）；代数 +1 取消仍在跑的旧 replay 链
+        from PySide6.QtCore import QEventLoop
+
+        # 取消仍在跑的旧解析（连续打开第二个文件）+ 代数 +1 取消旧 replay 链
+        self._cancel_load()
         self._replay_generation += 1
-        self._data.clear()
+        with self._data_lock:
+            self._data.clear()
         self._data_cache.clear()
-        n = 0
-        sample_lines: list[str] = []
-        # 校验不再限制扫描行数——扫描整份日志（sample_lines 已废弃）
+
+        total_hit = 0
+        t0 = time.monotonic()
+
+        win = self._win
+        if win is None:
+            # 无 GUI（单测/离线场景）：不创建后台线程（无 closeEvent 清理，
+            # 解释器退出时 QThread 仍在跑会 abort），退回同步解析——行为
+            # 与旧版完全一致
+            epoch = self._load_epoch
+            try:
+                with open(path, encoding='utf-8', errors='replace') as f:
+                    first_line = f.readline()
+                    header_cols = None
+                    if first_line:
+                        names, _data_text = _parse_plain_text_header(first_line)
+                        if names:
+                            header_cols = names
+                    _CUSTOM_PARSER_STATE['plain_text_header'] = header_cols
+                    f.seek(0)
+                    for line in f:
+                        hit = False
+                        try:
+                            for ts, name, val in _iter_panel_vars(line):
+                                self._data.setdefault(name, []).append((ts, val))
+                                self._register_var(name)
+                                hit = True
+                        except Exception:
+                            pass
+                        if hit:
+                            total_hit += 1
+            except Exception:
+                pass
+            return total_hit
+
+        self._ensure_load_thread()
+        self._load_epoch += 1
+        epoch = self._load_epoch
+
+        # 启动 worker（QueuedConnection：emit start_run → worker 线程跑）
+        self._load_worker.start_run.emit(epoch, path)
+        # 主线程事件循环等待：UI 持续响应（progress 槽实时写数据 + 更新
+        # 状态栏），worker done 后跳出。二次 load_log 会 epoch+1 使本循环
+        # 的 done 匹配失败——外层再起一个循环，旧循环靠 epoch 不匹配退出。
+        loop = QEventLoop()
+        self._load_wait = {'epoch': epoch, 'loop': loop}
+
+        def _on_done(ep, hit, _lines):
+            if ep != epoch:
+                return
+            nonlocal total_hit
+            total_hit = hit
+            self._load_wait = None
+            loop.quit()
+
+        from PySide6.QtCore import Qt
+        self._load_worker.done.connect(_on_done, Qt.QueuedConnection)
+        loop.exec()
         try:
-            with open(path, encoding='utf-8', errors='replace') as f:
-                # 首行检测纯文本注释头（# 开头）
-                first_line = f.readline()
-                header_cols = None
-                if first_line:
-                    names, _data_text = _parse_plain_text_header(first_line)
-                    if names:
-                        header_cols = names
-                _CUSTOM_PARSER_STATE['plain_text_header'] = header_cols
-                f.seek(0)
-                for line in f:
-                    sample_lines.append(line)
-                    hit = False
-                    for ts, name, val in _iter_panel_vars(line):
-                        self._data.setdefault(name, []).append((ts, val))
-                        self._register_var(name)
-                        hit = True
-                    if hit:
-                        n += 1
+            self._load_worker.done.disconnect(_on_done)
         except Exception:
             pass
-        # 加载完成后跑格式校验（全部行）
-        self._validate_log_format(sample_lines, f'日志 {path}')
+        # loop 退出但 done 没匹配（epoch 被内层 load_log 作废，loop 被
+        # _cancel_load 主动 quit）→ 本次加载已被覆盖，直接返回 0，
+        # 不做校验/刷新（内层 load_log 会做）
+        if total_hit == 0 and self._load_epoch != epoch:
+            return 0
+
+        elapsed = time.monotonic() - t0
+        # 加载完成后跑格式校验（全部行）——校验本身轻（旧版全量也在跑），
+        # 保持主线程执行；注意 sample_lines 语义：worker 不回传行内容，
+        # 校验走内存空列表时旧行为是直接 return，这里改为读文件重扫与
+        # 旧版等价（_validate_log_format 只统计解析成功数，不再缓存行）。
+        try:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                self._validate_log_format(
+                    [ln for ln in f], f'日志 {path}')
+        except Exception:
+            pass
         # 更新工具栏文件名显示
         self._update_file_label(path)
+        # 状态栏：已加载 N 行（T 秒）
+        try:
+            win.statusBar().showMessage(
+                f'已加载 {total_hit} 行（{elapsed:.1f} 秒）', 8000)
+        except Exception:
+            pass
         # 刷新 plot + sidebar：与 _replay_to_monitor 路径对齐
         try:
             self._refresh_plot()
@@ -1889,7 +2135,7 @@ class QtMonitorWindow:
             self._refresh_sidebar_visibility()
         except Exception:
             pass
-        return n
+        return total_hit
 
     def gen_mock_data(self, n_points: int) -> None:
         """生成 n_points 模拟数据：正弦 + 随机尖峰，用于性能验证。
@@ -2128,7 +2374,10 @@ class QtMonitorWindow:
             win.statusBar().showMessage('已生成 100w 模拟数据')
 
         def _clear():
-            self._data.clear()
+            self._cancel_load()  # 取消进行中的后台日志解析
+            self._replay_generation += 1
+            with self._data_lock:
+                self._data.clear()
             self._data_cache.clear()
             self._refresh_plot()
             win.statusBar().showMessage('已清空')
@@ -2347,6 +2596,18 @@ class QtMonitorWindow:
                 self.stop_serial()
             except Exception as e:
                 log_exc('warning', f'{__file__}:_close_event stop_serial failed', e)
+            # 取消后台日志解析并停掉解析线程（quit+wait 保证窗口关闭/
+            # 进程退出前线程事件循环已退出，避免 QThread 运行中被析构
+            # 或解释器关闭时 QThread 仍在跑导致 abort）
+            try:
+                self._cancel_load()
+                if self._load_thread is not None:
+                    self._load_thread.quit()
+                    self._load_thread.wait(2000)
+                    self._load_thread = None
+                    self._load_worker = None  # 下次 load_log 重建
+            except Exception as e:
+                log_exc('warning', f'{__file__}:_close_event cancel_load failed', e)
             # 显式停 _refresh_timer 并 deleteLater，避免 QTimer 无 parent 时泄露
             if getattr(self, '_refresh_timer', None) is not None:
                 try:
@@ -3940,7 +4201,8 @@ class QtMonitorWindow:
         self.stop_serial()
         # 清数据点（保留 var_meta 配置）；代数 +1 取消仍在跑的旧 replay 链
         self._replay_generation += 1
-        self._data.clear()
+        with self._data_lock:
+            self._data.clear()
         self._data_cache.clear()
         ser = serial.Serial(port, baudrate, timeout=0.1)
         self._serial = ser
@@ -4017,6 +4279,11 @@ class QtMonitorWindow:
         self._refresh_timer.start(40)
 
     def stop_serial(self):
+        # 连串口前取消进行中的后台日志解析（旧链的数据不该混入串口会话）
+        try:
+            self._cancel_load()
+        except Exception as e:
+            log_exc('warning', f'{__file__}:stop_serial cancel_load failed', e)
         if self._serial_stop is not None:
             self._serial_stop.set()
         if self._serial is not None:
