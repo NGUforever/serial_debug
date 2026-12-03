@@ -1,16 +1,19 @@
 """Qt AT 命令面板 - QTableWidget + 行内编辑 + 批量执行。
 
 迁移自 tkinter 版 at_cmd_window.py，复用同样的 JSON 格式（cmd/desc/seq/
-period_ms）以兼容旧配置。
+period_ms/loop_count）以兼容旧配置（loop_count 缺省为 1）。
 
 列定义：
-  cmd       — AT 命令字符串
-  desc      — 功能描述
-  seq       — 执行顺序（0=不参与批量，1/2/3...=顺序）
-  period_ms — 批量执行时该命令发送后等待毫秒数
-  op        — 操作（发送 / 删除按钮，按行）
+  cmd        — AT 命令字符串
+  desc       — 功能描述
+  seq        — 执行顺序（0=不参与批量，1/2/3...=顺序）
+  period_ms  — 批量执行时该命令发送后等待毫秒数
+  loop_count — 批量执行时该命令重复发送次数（≥1，默认 1）
+  op         — 操作（发送 / 删除按钮，按行）
 
-批量执行：按 seq 升序（忽略 seq=0）依次发送，每条间等待 period_ms。
+批量执行：按 seq 升序（忽略 seq=0）依次发送。两层循环：
+  - 命令内循环：每条命令连发 loop_count 次，每次之间等该命令的 period_ms
+  - 批量轮循环：整个序列重复执行"轮数"遍，轮与轮之间等"轮间隔(ms)"
 
 集成方式：
   - 嵌入式：AtCmdPanelQt 作为 QWidget 挂到主窗口
@@ -26,22 +29,30 @@ from serial_debug.infra.error_log import log_exc
 
 
 def _norm(item: dict) -> dict:
-    """确保命令字典包含所有字段（向后兼容旧格式）。"""
+    """确保命令字典包含所有字段（向后兼容旧格式）。
+
+    loop_count：批量执行时该命令重复发送的次数，默认 1（旧 JSON 无此字段）。
+    """
+    try:
+        loop = max(1, int(item.get('loop_count', 1) or 1))
+    except (TypeError, ValueError):
+        loop = 1
     return {
         'cmd': item.get('cmd', ''),
         'desc': item.get('desc', ''),
         'seq': int(item.get('seq', 0) or 0),
         'period_ms': int(item.get('period_ms', 0) or 0),
+        'loop_count': loop,
     }
 
 
-_COLS = ('cmd', 'desc', 'seq', 'period_ms', 'op')
+_COLS = ('cmd', 'desc', 'seq', 'period_ms', 'loop_count', 'op')
 _COL_LABELS = {
     'cmd': '命令', 'desc': '功能描述',
-    'seq': '顺序', 'period_ms': '间隔(ms)', 'op': '操作',
+    'seq': '顺序', 'period_ms': '间隔(ms)', 'loop_count': '次数', 'op': '操作',
 }
-_COL_WIDTHS = {'cmd': 220, 'desc': 220, 'seq': 60,
-               'period_ms': 80, 'op': 180}
+_COL_WIDTHS = {'cmd': 220, 'desc': 180, 'seq': 60,
+               'period_ms': 80, 'loop_count': 60, 'op': 180}
 
 
 class AtCmdPanelQt:
@@ -60,20 +71,26 @@ class AtCmdPanelQt:
         self._batch_running = False
         self._batch_queue: list = []
         self._batch_idx = 0
+        self._batch_round = 0   # 当前批量循环轮次（1 起）
+        self._batch_rounds = 1  # 总轮数
         self._widget = None      # QWidget
         self._table = None       # QTableWidget
         self._batch_btn = None
         self._stop_btn = None
         self._batch_status = None
         self._batch_timer = None
+        self._rounds_edit = None   # 批量循环次数输入
+        self._round_gap_edit = None  # 轮间间隔 ms 输入
 
     # ---- UI 构建 -----------------------------------------------------
     def _build(self, parent=None):
+        from PySide6.QtGui import QIntValidator
         from PySide6.QtWidgets import (
             QFrame,
             QHBoxLayout,
             QHeaderView,
             QLabel,
+            QLineEdit,
             QPushButton,
             QSizePolicy,
             QTableWidget,
@@ -131,11 +148,25 @@ class AtCmdPanelQt:
         g_ed_l.addWidget(btn)
         bar.addWidget(g_ed)
 
-        # 组 3：批量执行 + 停止 + 状态
+        # 组 3：批量循环设置 + 批量执行 + 停止 + 状态
         g_batch = QWidget()
         g_batch_l = QHBoxLayout(g_batch)
         g_batch_l.setContentsMargins(0, 0, 0, 0)
         g_batch_l.setSpacing(4)
+        lbl_r = QLabel('轮数')
+        g_batch_l.addWidget(lbl_r)
+        self._rounds_edit = QLineEdit('1')
+        self._rounds_edit.setFixedWidth(50)
+        self._rounds_edit.setToolTip('整个批量序列重复执行的轮数（≥1）')
+        self._rounds_edit.setValidator(QIntValidator(1, 999999))
+        g_batch_l.addWidget(self._rounds_edit)
+        lbl_g = QLabel('轮间隔(ms)')
+        g_batch_l.addWidget(lbl_g)
+        self._round_gap_edit = QLineEdit('0')
+        self._round_gap_edit.setFixedWidth(60)
+        self._round_gap_edit.setToolTip('每轮批量结束后、下一轮开始前的等待毫秒数')
+        self._round_gap_edit.setValidator(QIntValidator(0, 3600000))
+        g_batch_l.addWidget(self._round_gap_edit)
         self._batch_btn = QPushButton('批量执行')
         self._batch_btn.setProperty('primary', True)
         self._batch_btn.clicked.connect(self._start_batch)
@@ -178,7 +209,8 @@ class AtCmdPanelQt:
         hh.setSectionResizeMode(1, QHeaderView.Stretch)
         hh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(4, QHeaderView.Interactive)
+        hh.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(5, QHeaderView.Interactive)
         # 行高紧凑
         vh = self._table.verticalHeader()
         vh.setVisible(False)
@@ -222,6 +254,10 @@ class AtCmdPanelQt:
             it = QTableWidgetItem(str(c.get('period_ms', 0)))
             it.setTextAlignment(Qt.AlignCenter)
             self._table.setItem(row, 3, it)
+            # loop_count
+            it = QTableWidgetItem(str(c.get('loop_count', 1)))
+            it.setTextAlignment(Qt.AlignCenter)
+            self._table.setItem(row, 4, it)
             # op：发送 + 删除 按钮
             op_w = QWidget()
             op_l = QHBoxLayout(op_w)
@@ -235,7 +271,7 @@ class AtCmdPanelQt:
             op_l.addWidget(btn_send)
             op_l.addWidget(btn_del)
             op_l.addStretch(1)
-            self._table.setCellWidget(row, 4, op_w)
+            self._table.setCellWidget(row, 5, op_w)
             self._table.setRowHeight(row, 32)
 
     def _sync_from_table(self):
@@ -263,7 +299,8 @@ class AtCmdPanelQt:
         # 如果表格行数多于 self.commands（新增行还没 append），先扩容
         if n > len(self.commands):
             self.commands.extend([
-                _norm({'cmd': '', 'desc': '', 'seq': 0, 'period_ms': 0})
+                _norm({'cmd': '', 'desc': '', 'seq': 0, 'period_ms': 0,
+                       'loop_count': 1})
                 for _ in range(n - len(self.commands))
             ])
         for r in range(n):
@@ -274,10 +311,12 @@ class AtCmdPanelQt:
                 desc = self._table.item(r, 1).text() if self._table.item(r, 1) else ''
                 seq_text = self._table.item(r, 2).text() if self._table.item(r, 2) else '0'
                 per_text = self._table.item(r, 3).text() if self._table.item(r, 3) else '0'
+                loop_text = self._table.item(r, 4).text() if self._table.item(r, 4) else '1'
                 self.commands[r] = _norm({
                     'cmd': cmd, 'desc': desc,
                     'seq': int(seq_text or 0),
                     'period_ms': int(per_text or 0),
+                    'loop_count': int(loop_text or 1),
                 })
             except Exception as e:
                 # 单行同步失败不影响其他行
@@ -317,7 +356,7 @@ class AtCmdPanelQt:
     def _add_row(self):
         self._sync_from_table()
         self.commands.append(_norm({'cmd': '', 'desc': '', 'seq': 0,
-                                     'period_ms': 0}))
+                                     'period_ms': 0, 'loop_count': 1}))
         self._refresh_table()
         self._notify_change()
         # 聚焦新行第一格进入编辑
@@ -422,21 +461,57 @@ class AtCmdPanelQt:
             if self._batch_status is not None:
                 self._batch_status.setText('无批量命令（seq=0 跳过）')
             return
-        self._batch_queue = ordered
+        # 批量循环轮数 + 轮间间隔（非法输入回退默认）
+        try:
+            rounds = max(1, int(self._rounds_edit.text() or 1)) \
+                if self._rounds_edit is not None else 1
+        except (TypeError, ValueError):
+            rounds = 1
+        try:
+            round_gap = max(0, int(self._round_gap_edit.text() or 0)) \
+                if self._round_gap_edit is not None else 0
+        except (TypeError, ValueError):
+            round_gap = 0
+        # 子命令平面队列：每条命令按 loop_count 展开，展开项共享原 period_ms
+        flat: list[dict] = []
+        for c in ordered:
+            flat.extend([dict(c) for _ in range(c.get('loop_count', 1))])
+        self._batch_queue = flat
+        self._batch_rounds = rounds
+        self._batch_round = 1
+        self._batch_round_gap = round_gap
         self._batch_idx = 0
         self._batch_running = True
         self._batch_btn.setEnabled(False)
         self._stop_btn.setEnabled(True)
-        self._update_batch_status(f'批量 {len(ordered)} 条，准备发送')
+        total = len(flat) * rounds
+        self._update_batch_status(
+            f'批量 {len(ordered)} 条 × {rounds} 轮（共 {total} 次发送），准备发送')
         self._exec_next()
 
     def _exec_next(self):
         from PySide6.QtCore import QTimer
         if not self._batch_running:
             return
-        if self._batch_idx >= len(self._batch_queue):
+        n = len(self._batch_queue)
+        if self._batch_idx >= n:
+            # 一轮结束
+            if self._batch_round < self._batch_rounds:
+                # 还有下一轮：等轮间隔后开始
+                self._batch_round += 1
+                self._batch_idx = 0
+                gap = getattr(self, '_batch_round_gap', 0)
+                self._update_batch_status(
+                    f'第 {self._batch_round - 1}/{self._batch_rounds} 轮完成，'
+                    f'等待 {gap}ms 后下一轮')
+                self._batch_timer = QTimer(self._table) if self._table is not None else QTimer()
+                self._batch_timer.setSingleShot(True)
+                self._batch_timer.timeout.connect(self._exec_next)
+                self._batch_timer.start(max(gap, 1))
+                return
+            # 全部轮次完成
             self._stop_batch()
-            self._update_batch_status('批量完成')
+            self._update_batch_status(f'批量完成（{self._batch_rounds} 轮）')
             return
         c = self._batch_queue[self._batch_idx]
         cmd = c.get('cmd', '').strip()
@@ -447,25 +522,27 @@ class AtCmdPanelQt:
             log_exc('error', f'{__file__}:_exec_next send_callback failed '
                     f'cmd={cmd!r} idx={self._batch_idx}', e)
             self._stop_batch()
-            self._update_batch_status(f'批量执行失败 (idx={self._batch_idx}): {e}')
+            self._update_batch_status(f'批量执行失败 (round={self._batch_round} '
+                                      f'idx={self._batch_idx}): {e}')
             return
         self._batch_idx += 1
         per = c.get('period_ms', 0)
-        if self._batch_idx < len(self._batch_queue):
+        if self._batch_idx < n:
             self._update_batch_status(
-                f'{self._batch_idx}/{len(self._batch_queue)} 已发送，等待 {per}ms')
+                f'第 {self._batch_round}/{self._batch_rounds} 轮 '
+                f'{self._batch_idx}/{n} 已发送，等待 {per}ms')
             # M2 同源问题：QTimer 必须给 parent，否则 Qt 不自动释放
             self._batch_timer = QTimer(self._table) if self._table is not None else QTimer()
             self._batch_timer.setSingleShot(True)
             self._batch_timer.timeout.connect(self._exec_next)
             self._batch_timer.start(max(per, 1))
         else:
-            # 最后一条：等响应后完成（简化：直接完成）
+            # 本轮最后一条：等响应后进入下一轮判断（_exec_next 处理轮次）
             self._update_batch_status(
-                f'{self._batch_idx}/{len(self._batch_queue)} 已发送')
+                f'第 {self._batch_round}/{self._batch_rounds} 轮 {n}/{n} 已发送')
             self._batch_timer = QTimer(self._table) if self._table is not None else QTimer()
             self._batch_timer.setSingleShot(True)
-            self._batch_timer.timeout.connect(self._stop_batch)
+            self._batch_timer.timeout.connect(self._exec_next)
             self._batch_timer.start(max(per, 1))
 
     def _stop_batch(self):

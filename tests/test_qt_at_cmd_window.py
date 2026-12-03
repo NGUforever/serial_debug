@@ -155,3 +155,89 @@ def test_sync_from_table_commits_edits(qtbot):
     p._sync_from_table()
     assert p.commands[0]['cmd'] == 'AT+NEW'
     assert p.commands[0]['seq'] == 5
+
+
+def test_norm_loop_count_default_and_clamp():
+    """_norm：旧 JSON 无 loop_count → 默认 1；非法/0/负数 → 回退 1。"""
+    from serial_debug.ui.qt_at_cmd_window import _norm
+    assert _norm({'cmd': 'A'})['loop_count'] == 1
+    assert _norm({'cmd': 'A', 'loop_count': 3})['loop_count'] == 3
+    assert _norm({'cmd': 'A', 'loop_count': 0})['loop_count'] == 1
+    assert _norm({'cmd': 'A', 'loop_count': -5})['loop_count'] == 1
+    assert _norm({'cmd': 'A', 'loop_count': 'x'})['loop_count'] == 1
+
+
+def test_batch_loop_count_repeats_command(qtbot):
+    """loop_count=3：单条命令批量执行应连发 3 次。"""
+    from serial_debug.ui.qt_at_cmd_window import AtCmdPanelQt
+    sent = []
+    p = AtCmdPanelQt(send_callback=lambda c: sent.append(c), initial_cmds=[
+        {'cmd': 'AT+X', 'desc': '', 'seq': 1, 'period_ms': 0, 'loop_count': 3},
+    ])
+    p._build()
+    qtbot.addWidget(p._widget)
+    p._start_batch()
+    qtbot.wait(100)
+    assert sent == ['AT+X', 'AT+X', 'AT+X']
+
+
+def test_batch_rounds_repeats_whole_sequence(qtbot):
+    """轮数=3：整个序列应执行 3 轮（A→B→A→B→A→B）。"""
+    from serial_debug.ui.qt_at_cmd_window import AtCmdPanelQt
+    sent = []
+    p = AtCmdPanelQt(send_callback=lambda c: sent.append(c), initial_cmds=[
+        {'cmd': 'AT+A', 'desc': '', 'seq': 1, 'period_ms': 0},
+        {'cmd': 'AT+B', 'desc': '', 'seq': 2, 'period_ms': 0},
+    ])
+    p._build()
+    qtbot.addWidget(p._widget)
+    p._rounds_edit.setText('3')
+    p._start_batch()
+    qtbot.wait(200)
+    assert sent == ['AT+A', 'AT+B'] * 3
+    assert '批量完成（3 轮）' in p._batch_status.text()
+
+
+def test_batch_loop_count_and_rounds_combined(qtbot):
+    """命令内循环 × 轮循环组合：A(loop=2) + 轮数=2 → A A A A。"""
+    from serial_debug.ui.qt_at_cmd_window import AtCmdPanelQt
+    sent = []
+    p = AtCmdPanelQt(send_callback=lambda c: sent.append(c), initial_cmds=[
+        {'cmd': 'AT+A', 'desc': '', 'seq': 1, 'period_ms': 0, 'loop_count': 2},
+    ])
+    p._build()
+    qtbot.addWidget(p._widget)
+    p._rounds_edit.setText('2')
+    p._start_batch()
+    qtbot.wait(200)
+    assert sent == ['AT+A'] * 4
+
+
+def test_batch_round_gap_invalid_input_fallback(qtbot):
+    """轮数/间隔输入非法（非数字）应回退默认（1 轮 / 0ms），不抛异常。"""
+    from serial_debug.ui.qt_at_cmd_window import AtCmdPanelQt
+    sent = []
+    p = AtCmdPanelQt(send_callback=lambda c: sent.append(c), initial_cmds=[
+        {'cmd': 'AT+A', 'desc': '', 'seq': 1, 'period_ms': 0},
+    ])
+    p._build()
+    qtbot.addWidget(p._widget)
+    p._rounds_edit.setText('abc')
+    p._round_gap_edit.setText('xyz')
+    p._start_batch()
+    qtbot.wait(100)
+    assert sent == ['AT+A']
+    assert '批量完成（1 轮）' in p._batch_status.text()
+
+
+def test_table_loop_count_roundtrip(qtbot):
+    """表格编辑 loop_count 列 → _sync_from_table 回读应一致。"""
+    from serial_debug.ui.qt_at_cmd_window import AtCmdPanelQt
+    p = AtCmdPanelQt(send_callback=lambda c: None, initial_cmds=[
+        {'cmd': 'AT+A', 'desc': '', 'seq': 1, 'period_ms': 100, 'loop_count': 5},
+    ])
+    p._build()
+    qtbot.addWidget(p._widget)
+    p._table.item(0, 4).setText('7')
+    p._sync_from_table()
+    assert p.commands[0]['loop_count'] == 7
