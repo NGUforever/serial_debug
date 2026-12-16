@@ -3,7 +3,7 @@
 v1.1.0 移除 tkinter 兼容路径后，app.py 收缩为纯入口路由：
   - SERIAL_DEBUG_QT_PILOT=1   → QtMonitorWindow.run()
   - SERIAL_DEBUG_LOG_VIEWER=1 → _run_log_viewer_only([])
-  - --view F1 [...]           → _run_log_viewer_only([F1, ...])
+  - --view F1 [...]           → QtSerialDebugApp(open_files=[F1, ...])
   - 默认                       → QtSerialDebugApp.run()
 
 测试用 monkeypatch 替换目标模块避免真实 Qt 初始化。
@@ -67,19 +67,24 @@ def test_main_routes_to_log_viewer_when_env_set(app_mod, monkeypatch):
     assert called['files'] == []
 
 
-def test_main_view_flag_routes_to_log_viewer_with_files(app_mod, monkeypatch):
-    """`--view F1 F2` 应走 _run_log_viewer_only(['F1', 'F2'])。"""
+def test_main_view_flag_routes_to_qt_app_with_files(app_mod, monkeypatch):
+    """`--view F1 F2`（v1.3.0 文件关联）应走 QtSerialDebugApp(open_files=...)。
+
+    EDS 集成后双击文件不再开独立日志窗口，而是主窗口启动后
+    自动落到"日志查看器"Tab 并加载这些文件。
+    """
     _clear_env(monkeypatch)
     monkeypatch.setattr(sys, 'argv', ['serial_debug', '--view', 'a.log', 'b.log'])
-    called = {'files': None}
-
-    def fake_run(files):
-        called['files'] = list(files)
-        return None
-
-    monkeypatch.setattr(app_mod, '_run_log_viewer_only', fake_run)
-    app_mod.main()
-    assert called['files'] == ['a.log', 'b.log']
+    fake_app = mock.MagicMock()
+    fake_app.run.return_value = 0
+    fake_cls = mock.MagicMock(return_value=fake_app)
+    monkeypatch.setitem(sys.modules, 'serial_debug.ui.qt_app',
+                        mock.MagicMock(QtSerialDebugApp=fake_cls))
+    with pytest.raises(SystemExit) as exc:
+        app_mod.main()
+    assert exc.value.code == 0
+    fake_cls.assert_called_once_with(open_files=['a.log', 'b.log'])
+    fake_app.run.assert_called_once()
 
 
 def test_main_default_routes_to_qt_app(app_mod, monkeypatch):

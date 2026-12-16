@@ -38,7 +38,7 @@ pyinstaller --clean --noconfirm packaging/serial_debug.spec
 if command -v create-dmg >/dev/null 2>&1; then
     echo "==> 打包 DMG..."
     create-dmg \
-        --volname "串口调试助手" \
+        --volname "EDS" \
         --window-size 600 400 \
         --icon "serial_debug.app" 150 100 \
         --app-drop-link 450 100 \

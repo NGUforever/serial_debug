@@ -70,9 +70,9 @@ if [ $MAKE_APPIMAGE -eq 1 ]; then
     mkdir -p AppDir/usr/share/icons/hicolor/48x48/apps
 
     cp -r dist/serial_debug/* AppDir/usr/bin/
-    cp desktop/serial_debug.desktop AppDir/usr/share/applications/
-    cp src/serial_debug/resources/assets/icon_debug.png AppDir/usr/share/icons/hicolor/256x256/apps/serial_debug.png
-    cp src/serial_debug/resources/assets/icon_debug-48.png AppDir/usr/share/icons/hicolor/48x48/apps/serial_debug.png
+    cp desktop/eds.desktop AppDir/usr/share/applications/
+    cp src/serial_debug/resources/assets/icon_eds-256.png AppDir/usr/share/icons/hicolor/256x256/apps/eds.png
+    cp src/serial_debug/resources/assets/icon_eds-48.png AppDir/usr/share/icons/hicolor/48x48/apps/eds.png
 
     cat > AppDir/AppRun << 'EOF'
 #!/bin/bash
@@ -99,7 +99,7 @@ EOF
 
     ARCH=x86_64 ./linuxdeploy-x86_64.AppImage \
         --appdir AppDir \
-        --desktop-file AppDir/usr/share/applications/serial_debug.desktop \
+        --desktop-file AppDir/usr/share/applications/eds.desktop \
         --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/serial_debug.png \
         --output appimage || {
             echo "警告：AppImage 构建失败，仅保留 tar.gz"

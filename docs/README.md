@@ -1,4 +1,4 @@
-# 串口调试助手 (Serial Debug)
+# EDS (Embedded Develop Software)
 
 商用级串口调试与日志查看工具，面向嵌入式开发与硬件调试场景。
 

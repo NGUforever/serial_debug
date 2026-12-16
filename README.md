@@ -1,6 +1,6 @@
 # serial_debug
 
-> 商用级串口调试助手 + 日志查看器 + 实时数据监视 — Linux / Windows / macOS 三平台桌面应用。
+> EDS（Embedded Develop Software）— 嵌入式开发集成工具：串口调试 + 日志查看器 + 实时数据监视 — Linux / Windows / macOS 三平台桌面应用。
 > 由 Ninebot 嵌入式团队维护。
 
 [![Release](https://img.shields.io/badge/release-v1.1.0-blue)](CHANGELOG.md)

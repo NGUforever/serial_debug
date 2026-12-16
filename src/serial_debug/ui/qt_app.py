@@ -103,7 +103,12 @@ def _make_status_dot_class():
 class QtSerialDebugApp:
     """Qt 主程序（包装类，UI 在 _create() 延迟构建）。"""
 
-    def __init__(self, theme_name: str = 'auto'):
+    def __init__(self, theme_name: str = 'auto',
+                 open_files: list[str] | None = None):
+        # open_files：命令行/文件关联传入的日志文件路径，
+        # _create() 完成后加载到嵌入的日志查看器 Tab 并自动切换过去
+        # （v1.3.0 EDS 集成入口，`eds --view f1.log f2.txt`）。
+        self._pending_open_files = list(open_files or [])
         # theme_name 参数可以是模式（auto/light/dark）或具体主题名。
         # 启动时读 config 的 theme_pref，解析为具体主题名存 self.theme_name。
         self.theme_pref = (theme_name if theme_name in ('auto', 'light', 'dark')
@@ -220,18 +225,19 @@ class QtSerialDebugApp:
 
         app = QApplication.instance() or QApplication(sys.argv)
         # 显式设置 applicationName/displayName/desktopFileName，配合 desktop
-        # file 让 GNOME dock 正确归类为"串口调试助手"。
-        app.setApplicationName('serial_debug')
-        app.setApplicationDisplayName('串口调试助手')
+        # file 让 GNOME dock 正确归类为 EDS（Embedded Develop Software）。
+        # v1.3.0 起"串口调试助手 + 日志查看器"合并为集成工具 EDS。
+        app.setApplicationName('eds')
+        app.setApplicationDisplayName('EDS')
         try:
-            app.setDesktopFileName('serial_debug')
+            app.setDesktopFileName('eds')
         except Exception:
             pass
         qt_theme.apply_qss(app, self.theme_name)
         self._app = app
 
         win = QMainWindow()
-        win.setWindowTitle('串口调试助手')
+        win.setWindowTitle('EDS - 嵌入式开发集成工具')
         try:
             geo = self.cfg.get('geometry') or '1100x680'
             parts = geo.split('x')
@@ -242,10 +248,10 @@ class QtSerialDebugApp:
         except Exception:
             win.resize(1100, 680)
         win.setMinimumSize(820, 500)
-        # 图标
+        # 图标（EDS 统一图标：芯片 + 正弦波）
         try:
             icon_path = _resource_path(
-                os.path.join('assets', 'icon_debug.png'))
+                os.path.join('assets', 'icon_eds-256.png'))
             if os.path.exists(icon_path):
                 win.setWindowIcon(QIcon(icon_path))
         except Exception:
@@ -351,7 +357,7 @@ class QtSerialDebugApp:
         sb.valueChanged.connect(self._on_scroll)
 
         # 欢迎提示
-        self._append_log('串口调试助手 (Qt) 就绪\n', tag='note')
+        self._append_log('EDS (Qt) 就绪\n', tag='note')
         self._append_log('请选择端口并点击「连接」开始调试\n\n', tag='note')
 
         # 底栏：卡片容器 + 流式布局（功能组按需换行）
@@ -553,6 +559,9 @@ class QtSerialDebugApp:
             pass
         # 应用主题色到日志区
         self._apply_theme_to_log()
+        # 文件关联启动（eds --view <files>）：加载进嵌入日志查看器并切 Tab
+        if self._pending_open_files:
+            QTimer.singleShot(0, self._open_pending_files)
         # 启动 drain timer
         self._drain_timer = QTimer()
         self._drain_timer.timeout.connect(self._drain)
@@ -1525,6 +1534,39 @@ class QtSerialDebugApp:
                 return True
         return False
 
+    def _open_pending_files(self):
+        """文件关联启动：把待打开文件加载到嵌入日志查看器并切 Tab。
+
+        集成模式：直接 open_file + 切 Tab；独立模式（log_embedded=False
+        或嵌入构建失败）：沿用原子进程路径，把文件交给独立日志查看器。
+        """
+        files = self._pending_open_files
+        self._pending_open_files = []
+        if not files:
+            return
+        if self._log_embedded and self._log_viewer_win is not None:
+            for p in files:
+                try:
+                    self._log_viewer_win.open_file(p)
+                except Exception as e:
+                    sys.stderr.write(f'打开文件失败 {p}: {e}\n')
+            self._switch_to_log_tab()
+        else:
+            # 独立模式：旧路径——env 变量 + 子进程走 _run_log_viewer_only
+            import subprocess
+            env = dict(os.environ)
+            env['SERIAL_DEBUG_LOG_VIEWER'] = '1'
+            if getattr(sys, 'frozen', False):
+                cmd = [sys.executable, *files]
+            else:
+                cmd = [sys.executable, '-m', 'serial_debug',
+                       '--view', *files]
+            try:
+                subprocess.Popen(cmd, env=env)
+            except Exception as e:
+                from PySide6.QtWidgets import QMessageBox
+                QMessageBox.critical(self._win, '打开文件失败', str(e))
+
     def _open_log_viewer(self):
         """打开日志查看器：集成模式下切 Tab，独立模式子进程启动（单实例）。
 
@@ -1585,7 +1627,7 @@ class QtSerialDebugApp:
             versions = f'版本获取失败: {e}'
         QMessageBox.information(
             self._win, '关于',
-            '串口调试助手\n\n'
+            'EDS - 嵌入式开发集成工具\n\n'
             '技术栈:\n' + versions + '\n\n'
             '功能:\n'
             '  - 串口连接 / 断开（端口/波特率/数据位/校验/停止位/流控）\n'
@@ -1596,6 +1638,7 @@ class QtSerialDebugApp:
             '  - 响应检测 + 超时提示 + pending 配对\n'
             '  - 主题切换（VSCode Dark+ / 浅色）\n'
             '  - 工具菜单：数据监视窗口 / AT 命令面板 / 日志查看器\n'
+            '  - 集成模式：日志查看器作为 Tab 嵌入主窗口（可在视图菜单切换）\n'
             '  - 筛选（正则）+ 日志落盘（独立线程）\n'
             '  - 默认入口即 Qt（v1.1.0 起无 tkinter 兼容路径）')
 

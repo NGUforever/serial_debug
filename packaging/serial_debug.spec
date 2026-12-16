@@ -45,15 +45,15 @@ _resources = os.path.join(_root, 'src', 'serial_debug', 'resources')
 # 图标路径：按平台选择
 _icon_path = None
 if sys.platform == 'win32':
-    _icon_path = os.path.join(_resources, 'assets', 'icon_debug.ico')
+    _icon_path = os.path.join(_resources, 'assets', 'icon_eds.ico')
     if not os.path.exists(_icon_path):
-        _icon_path = os.path.join(_resources, 'assets', 'icon_debug.png')
+        _icon_path = os.path.join(_resources, 'assets', 'icon_eds.png')
 elif sys.platform == 'darwin':
-    _icon_path = os.path.join(_resources, 'assets', 'icon_debug.icns')
+    _icon_path = os.path.join(_resources, 'assets', 'icon_eds.icns')
     if not os.path.exists(_icon_path):
-        _icon_path = os.path.join(_resources, 'assets', 'icon_debug.png')
+        _icon_path = os.path.join(_resources, 'assets', 'icon_eds.png')
 else:
-    _icon_path = os.path.join(_resources, 'assets', 'icon_debug.png')
+    _icon_path = os.path.join(_resources, 'assets', 'icon_eds.png')
 
 a = Analysis(
     [os.path.join(_root, 'src', 'serial_debug', 'app.py')],
@@ -197,8 +197,8 @@ if _platform == 'darwin':
         bundle_identifier='com.serial-debug.app',
         info_plist={
             # 与 pyproject.toml [project].version 保持一致
-            'CFBundleShortVersionString': '1.2.2',
-            'CFBundleName': '串口调试助手',
+            'CFBundleShortVersionString': '1.3.0',
+            'CFBundleName': 'EDS',
             'NSHighResolutionCapable': True,
         },
     )

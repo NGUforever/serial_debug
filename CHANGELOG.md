@@ -7,6 +7,8 @@
 ### 新增
 
 - **串口调试 + 日志查看器集成工具**：主窗口中央改为 QTabWidget，两个 Tab——"串口调试"（原日志 + AT 侧栏布局原样保留）与"日志查看器"（QtLogViewerWindow 整窗嵌入，菜单/工具栏/状态栏/筛选/后台搜索等全部功能在 Tab 内原样可用）。工具菜单 Ctrl+L 在集成模式下直接切到日志 Tab；视图菜单新增"日志查看器"模式组（集成 Tab / 独立窗口），选择持久化到 config（`log_embedded`，默认集成）。独立窗口模式保留原子进程单实例启动路径（菜单项、`_run_log_viewer_only` 入口、双击文件关联均不变）。
+- **品牌统一为 EDS（Embedded Develop Software）**：应用名 / 窗口标题 / 关于对话框 / 欢迎语 / 独立日志窗口标题统一改为 EDS；全新 EDS 图标（芯片 + 正弦波，圆角渐变底，Tabler Icons MIT 素材），生成 16→1024 全尺寸 PNG + Windows .ico + macOS .icns + 矢量 .svg，旧 icon_debug / icon_view 全系图标移除。
+- **文件关联升级**：桌面入口合并为单一 EDS（`eds %F`，MimeType 覆盖 txt/log），双击 .txt/.log 启动集成窗口后自动加载文件并切到"日志查看器"Tab；独立模式回退路径保留。Linux install_linux.sh 重写为单命令 `eds` + 单 desktop 文件（旧 serial_debug/serial_debug_log 残留自动清理）；Windows 安装器改单"EDS"快捷方式 + 新 ProgId（升级安装自动清旧快捷方式/注册表）；macOS CFBundleName 改 EDS。
 
 ## [1.2.2] — 2026-11-30
 

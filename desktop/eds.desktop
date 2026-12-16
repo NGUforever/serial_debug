@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=EDS
+GenericName=Embedded Develop Software
+Comment=嵌入式开发集成工具：串口调试 / AT 命令 / 日志查看 / 数据曲线
+Comment[zh_CN]=嵌入式开发集成工具：串口调试 / AT 命令 / 日志查看 / 数据曲线
+Exec=eds %F
+Icon=eds
+Terminal=false
+Categories=Development;Utility;
+Keywords=serial;uart;AT;debug;log;viewer;eds;ch343;
+StartupNotify=false
+StartupWMClass=eds
+MimeType=text/plain;text/x-log;text/x-readme;application/octet-stream;text/*;

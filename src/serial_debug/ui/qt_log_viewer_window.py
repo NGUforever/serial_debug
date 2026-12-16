@@ -1120,7 +1120,7 @@ class QtLogViewerWindow(QMainWindow):
         qt_theme.apply_qss(app, theme_name)
 
         # 窗口
-        self.setWindowTitle('日志查看器')
+        self.setWindowTitle('EDS - 日志查看器')
         self.resize(1400, 800)
         self.setMinimumSize(900, 540)
         # 持久化几何

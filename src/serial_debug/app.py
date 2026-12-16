@@ -64,12 +64,15 @@ def main():
     if os.environ.get('SERIAL_DEBUG_LOG_VIEWER') == '1':
         # 独立日志查看器子进程（Qt 主程序的工具菜单启动）
         return _run_log_viewer_only([])
-    # 默认：Qt 主程序
+    # 默认：Qt 主程序（EDS 集成窗口）
     args = sys.argv[1:]
     if args and args[0] == '--view':
-        # --view 走 Qt 日志查看器
+        # --view <files>：文件关联入口（EDS 统一品牌）。
+        # v1.3.0 起走集成主窗口：文件传给 QtSerialDebugApp，
+        # 启动后自动切到"日志查看器"Tab 并加载这些文件。
         files = [f for f in args[1:] if not f.startswith('-')]
-        return _run_log_viewer_only(files)
+        from serial_debug.ui.qt_app import QtSerialDebugApp
+        sys.exit(QtSerialDebugApp(open_files=files).run())
     from serial_debug.ui.qt_app import QtSerialDebugApp
     sys.exit(QtSerialDebugApp().run())
 
@@ -114,10 +117,10 @@ def _run_log_viewer_only(files: list[str]):
     # - Wayland：app_id 由 applicationName/desktopFileName 决定，匹配 desktop
     #   file basename。若不设 desktopFileName，Wayland 可能用 /proc/PID/exe
     #   basename（symlink resolve 后 = serial_debug）匹配到主程序 desktop file。
-    app.setApplicationName('serial_debug_log')
-    app.setApplicationDisplayName('日志查看器')
+    app.setApplicationName('eds')
+    app.setApplicationDisplayName('EDS - 日志查看器')
     try:
-        app.setDesktopFileName('serial_debug_log')
+        app.setDesktopFileName('eds')
     except Exception:
         pass
     from serial_debug.ui import qt_theme
@@ -126,7 +129,7 @@ def _run_log_viewer_only(files: list[str]):
 
     # 独立图标
     try:
-        icon_path = resource_path(os.path.join('assets', 'icon_view.png'))
+        icon_path = resource_path(os.path.join('assets', 'icon_eds-256.png'))
         if os.path.exists(icon_path):
             from PySide6.QtGui import QIcon
             app.setWindowIcon(QIcon(icon_path))
