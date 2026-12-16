@@ -2,6 +2,12 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] — 2026-12-16
+
+### 新增
+
+- **串口调试 + 日志查看器集成工具**：主窗口中央改为 QTabWidget，两个 Tab——"串口调试"（原日志 + AT 侧栏布局原样保留）与"日志查看器"（QtLogViewerWindow 整窗嵌入，菜单/工具栏/状态栏/筛选/后台搜索等全部功能在 Tab 内原样可用）。工具菜单 Ctrl+L 在集成模式下直接切到日志 Tab；视图菜单新增"日志查看器"模式组（集成 Tab / 独立窗口），选择持久化到 config（`log_embedded`，默认集成）。独立窗口模式保留原子进程单实例启动路径（菜单项、`_run_log_viewer_only` 入口、双击文件关联均不变）。
+
 ## [1.2.2] — 2026-11-30
 
 ### 新增

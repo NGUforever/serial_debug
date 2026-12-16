@@ -115,6 +115,11 @@ class QtSerialDebugApp:
             self.theme_name = themes.resolve(self.theme_pref)
         self._app = None
         self._win = None
+        # 日志查看器集成模式（v1.3.0）：默认值在 __init__ 给出，
+        # _create() 里按 config 实际构建；测试 fixture 跳过 _create() 时也安全
+        self._log_embedded: bool = bool(config.load().get('log_embedded', True))
+        self._central_tabs = None
+        self._log_viewer_win = None
         # 配置
         self.cfg = config.load()
         self._theme_name_resolved = self.theme_name
@@ -472,13 +477,40 @@ class QtSerialDebugApp:
         # 避免 QTableWidget 动态 minimumSizeHint 导致宽度跳变。
         self._main_splitter.setChildrenCollapsible(False)
         self._main_splitter.addWidget(left)
-        win.setCentralWidget(self._main_splitter)
+
+        # 集成模式：日志查看器作为 Tab 嵌入主窗口（v1.3.0）。
+        # QTabWidget 两个页：串口调试（原 splitter）+ 日志查看器（整窗嵌入）。
+        # QMainWindow 本身是 QWidget，嵌入后其菜单/工具栏/状态栏/全部功能保留。
+        # 独立窗口模式仍可用（_open_log_viewer detached 子进程）。
+        self._log_embedded = bool(self.cfg.get('log_embedded', True))
+        from PySide6.QtWidgets import QTabWidget
+        if self._log_embedded:
+            try:
+                from serial_debug.ui.qt_log_viewer_window import QtLogViewerWindow
+                tabs = QTabWidget()
+                tabs.setDocumentMode(True)
+                tabs.addTab(self._main_splitter, '串口调试')
+                lv = QtLogViewerWindow(theme_name=self.theme_name)
+                self._log_viewer_win = lv
+                tabs.addTab(lv, '日志查看器')
+                self._central_tabs = tabs
+                win.setCentralWidget(tabs)
+            except Exception as e:
+                sys.stderr.write(f'日志查看器嵌入失败，退回独立模式: {e}\n')
+                self._log_embedded = False
+                self._central_tabs = None
+                self._log_viewer_win = None
+                win.setCentralWidget(self._main_splitter)
+        else:
+            win.setCentralWidget(self._main_splitter)
 
         # 按配置恢复 AT 面板模式
         self._apply_at_mode(self._at_mode)
 
         # 菜单栏
         self._build_menubar(win)
+        # 同步日志查看器模式菜单勾选（集成 Tab / 独立窗口）
+        self._sync_log_mode_actions()
 
         # 状态栏：永久显示串口参数
         sb_widget = win.statusBar()
@@ -488,6 +520,13 @@ class QtSerialDebugApp:
 
         # 关闭事件
         def _close_event(event):
+            # 集成模式下先关嵌入的日志查看器（释放后台搜索/筛选线程）
+            if self._log_viewer_win is not None:
+                try:
+                    self._log_viewer_win.close()
+                except Exception:
+                    pass
+                self._log_viewer_win = None
             self._save_cfg_now()
             try:
                 if self.log_writer is not None:
@@ -552,6 +591,7 @@ class QtSerialDebugApp:
         act_logview.triggered.connect(self._open_log_viewer)
         m_tools.addAction(act_logview)
         m_tools.addSeparator()
+        self._sync_log_mode_actions()
         act_refresh_ports = QAction(_icon(QStyle.SP_BrowserReload),
                                      '刷新端口列表', win)
         act_refresh_ports.triggered.connect(self._refresh_ports)
@@ -578,11 +618,17 @@ class QtSerialDebugApp:
         act_monitor.setShortcut('Ctrl+M')
         act_monitor.triggered.connect(self._open_qt_monitor)
         m_view.addAction(act_monitor)
-        # 日志查看器
-        act_logview = QAction('日志查看器…', win)
-        act_logview.setShortcut('Ctrl+L')
-        act_logview.triggered.connect(self._open_log_viewer)
-        m_view.addAction(act_logview)
+        # 日志查看器（集成 Tab / 独立窗口）
+        log_mode_menu = QMenu('日志查看器', win)
+        self._act_log_embedded = log_mode_menu.addAction('集成 Tab')
+        self._act_log_embedded.setCheckable(True)
+        self._act_log_embedded.triggered.connect(
+            lambda: self._apply_log_mode('embedded'))
+        self._act_log_detached = log_mode_menu.addAction('独立窗口')
+        self._act_log_detached.setCheckable(True)
+        self._act_log_detached.triggered.connect(
+            lambda: self._apply_log_mode('detached'))
+        m_view.addMenu(log_mode_menu)
         m_view.addSeparator()
         # 工具栏显隐
         self._act_toolbar = QAction('工具栏', win)
@@ -1413,8 +1459,74 @@ class QtSerialDebugApp:
         if self._log_status is not None:
             self._log_status.setText('已停止')
 
+    # ---- 日志查看器集成模式（v1.3.0）-----------------------------------
+    def _apply_log_mode(self, mode: str):
+        """切换日志查看器模式：embedded（集成 Tab）/ detached（独立窗口）。
+
+        embedded：中央 QTabWidget 显示两页（若当前是独立模式则现场构建）。
+        detached：移除日志 Tab，恢复 splitter 为中央控件，日志查看器
+        走子进程独立启动。选择持久化到 config['log_embedded']。
+        """
+        want_embedded = (mode == 'embedded')
+        if want_embedded == self._log_embedded:
+            self._sync_log_mode_actions()
+            return
+        win = self._win
+        if win is None:
+            return
+        if want_embedded:
+            try:
+                from PySide6.QtWidgets import QTabWidget
+                from serial_debug.ui.qt_log_viewer_window import QtLogViewerWindow
+                tabs = QTabWidget()
+                tabs.setDocumentMode(True)
+                tabs.addTab(self._main_splitter, '串口调试')
+                lv = QtLogViewerWindow(theme_name=self.theme_name)
+                self._log_viewer_win = lv
+                tabs.addTab(lv, '日志查看器')
+                self._central_tabs = tabs
+                win.setCentralWidget(tabs)
+                self._log_embedded = True
+            except Exception as e:
+                sys.stderr.write(f'日志查看器嵌入失败: {e}\n')
+        else:
+            # 切独立：先关闭嵌入实例（释放后台线程），再还原中央控件
+            if self._log_viewer_win is not None:
+                try:
+                    self._log_viewer_win.close()
+                except Exception:
+                    pass
+                self._log_viewer_win = None
+            self._central_tabs = None
+            win.setCentralWidget(self._main_splitter)
+            self._log_embedded = False
+        self._sync_log_mode_actions()
+        cfg = config.load()
+        cfg['log_embedded'] = self._log_embedded
+        try:
+            config.save(cfg)
+        except Exception:
+            pass
+
+    def _sync_log_mode_actions(self):
+        """同步视图菜单里日志查看器模式的勾选状态。"""
+        if getattr(self, '_act_log_embedded', None) is None:
+            return
+        self._act_log_embedded.setChecked(self._log_embedded)
+        self._act_log_detached.setChecked(not self._log_embedded)
+
+    def _switch_to_log_tab(self):
+        """集成模式下切到日志查看器 Tab；返回是否成功。"""
+        if (self._central_tabs is not None
+                and self._log_viewer_win is not None):
+            idx = self._central_tabs.indexOf(self._log_viewer_win)
+            if idx >= 0:
+                self._central_tabs.setCurrentIndex(idx)
+                return True
+        return False
+
     def _open_log_viewer(self):
-        """子进程启动 Qt 日志查看器窗口（单实例）。
+        """打开日志查看器：集成模式下切 Tab，独立模式子进程启动（单实例）。
 
         用 QLocalSocket 检查是否已有日志查看器实例在运行：
           - 已有实例：发送 IPC 消息激活已有实例（不启动新进程）
@@ -1432,6 +1544,9 @@ class QtSerialDebugApp:
             -m serial_debug 才会跑 main()，否则裸解释器瞬间退出子窗口打不开。
         """
         # 先检查是否已有实例在运行
+        # 集成模式：日志查看器已嵌入主窗口 Tab，直接切换，不启动子进程
+        if self._log_embedded and self._switch_to_log_tab():
+            return
         try:
             from PySide6.QtNetwork import QLocalSocket
             _IPC_NAME = 'serial_debug_log_single_instance'
