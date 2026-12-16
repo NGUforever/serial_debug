@@ -13,7 +13,7 @@ wheels = [
 
 [[package]]
 name = "serial-debug"
-version = "1.1.0"
+version = "1.2.2"
 source = { editable = "." }
 dependencies = [
     { name = "pyserial" },

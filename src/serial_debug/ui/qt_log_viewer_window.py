@@ -1742,27 +1742,7 @@ class QtLogViewerWindow(QMainWindow):
             tab.stop_live()
 
     def closeEvent(self, event):
-        # 检查是否有 tab 的日志内容被修改（只读模式下正常不会修改，此为安全网）
-        modified_tabs = []
-        for i in range(self._tab_widget.count()):
-            tab = self._tab_widget.widget(i)
-            if isinstance(tab, _QtLogViewTab) and tab._editor.document().isModified():
-                label = self._tab_widget.tabText(i)
-                modified_tabs.append(label)
-        if modified_tabs:
-            from PySide6.QtWidgets import QMessageBox
-            names = '\n'.join(modified_tabs[:5])
-            if len(modified_tabs) > 5:
-                names += f'\n...（共 {len(modified_tabs)} 个）'
-            reply = QMessageBox.question(
-                self, '内容已修改',
-                f'以下日志内容已被修改：\n\n{names}\n\n'
-                f'日志查看器是只读工具，修改不会写回原始文件。\n'
-                f'是否放弃修改并关闭？（点"取消"返回不关闭）',
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if reply != QMessageBox.Yes:
-                event.ignore()
-                return
+        # 日志查看器是只读工具，修改不会写回原始文件，直接关闭不弹提示
         if self._filter_panel is not None:
             try:
                 self._filter_panel.shutdown_filter_thread()
@@ -1850,7 +1830,7 @@ class _FilterWorker(QObject):
             match_mode: str):
         """单次筛选扫描。主线程通过 epoch 序号取消过期结果。
 
-        match_mode: 'fuzzy'=子串包含, 'exact'=整行精确相等, 'regex'=正则搜索
+        match_mode: 'exact'=整行精确相等, 'regex'=正则搜索
         """
         try:
             if self._tab is None:
@@ -1870,7 +1850,7 @@ class _FilterWorker(QObject):
                     except re.error as e:
                         self.error.emit(epoch, f'正则错误：{e}')
                         return
-                # fuzzy / exact 不需要编译正则，直接用字符串操作
+                # exact 不需要编译正则，直接用字符串操作
             start_ts = time.monotonic()
             deadline = start_ts + FILTER_SCAN_TIMEOUT_MS / 1000.0
             total = len(lines)
@@ -1893,12 +1873,7 @@ class _FilterWorker(QObject):
                 if text:
                     scan_ln = ln if len(ln) <= FILTER_MAX_LINE_LEN \
                         else ln[:FILTER_MAX_LINE_LEN]
-                    if match_mode == 'fuzzy':
-                        # 多关键词 AND：空格分隔，每个词都命中才算匹配
-                        # （单词时退化为普通子串包含，行为不变）
-                        if _fuzzy_match_static(text, scan_ln):
-                            continue
-                    elif match_mode == 'exact':
+                    if match_mode == 'exact':
                         if scan_ln.strip() != text:
                             continue
                     else:  # regex
@@ -1909,18 +1884,6 @@ class _FilterWorker(QObject):
                             f'{len(filtered)} / {total} 行')
         except Exception as e:
             self.error.emit(epoch, f'筛选异常：{e}')
-
-
-def _fuzzy_match_static(text: str, line: str) -> bool:
-    """模糊匹配纯函数：空格分隔多关键词 AND 语义，单词退化为子串包含。
-
-    'LIFT hall' → 行内须同时含 'LIFT' 与 'hall'（任意顺序）。
-    全是空白则视为无条件（不用于过滤，调用方 text 为空时不会走到这）。
-    """
-    terms = text.split()
-    if not terms:
-        return False
-    return all(t in line for t in terms)
 
 
 def _level_filter_static(level_idx: int, line: str, tag: str) -> bool:
@@ -2176,7 +2139,8 @@ class _QtFilterPanel(QDockWidget):
             def minimumSizeHint(self):
                 return QSize(0, 0)
             def sizeHint(self):
-                return QSize(260, 400)
+                # 默认宽度翻倍（原 260 → 520），筛选面板更宽敞可读
+                return QSize(520, 400)
         container = _ShrinkableContainer()
         v = QVBoxLayout(container)
         v.setContentsMargins(6, 6, 6, 6)
@@ -2193,12 +2157,11 @@ class _QtFilterPanel(QDockWidget):
         ll.addWidget(QLabel('级别'))
         ll.addWidget(self._level_box, 1)
         v.addWidget(level_row)
-        # 匹配模式 Combobox + Label 同行
+        # 匹配模式 Combobox + Label 同行（仅精确 + 正则，默认正则）
         self._match_mode_box = QComboBox()
-        self._match_mode_box.addItem('模糊匹配', 'fuzzy')
         self._match_mode_box.addItem('精确匹配', 'exact')
         self._match_mode_box.addItem('正则匹配', 'regex')
-        self._match_mode_box.setCurrentIndex(0)
+        self._match_mode_box.setCurrentIndex(1)
         self._match_mode_box.currentIndexChanged.connect(self._apply_filter)
         mode_row = QWidget()
         ml = QHBoxLayout(mode_row)
@@ -2210,7 +2173,7 @@ class _QtFilterPanel(QDockWidget):
         # 关键字 Entry + Label 同行
         self._regex_edit = QLineEdit()
         self._regex_edit.setPlaceholderText(
-            '输入关键字（回车应用；模糊模式空格分隔=同时包含）')
+            '输入关键字（回车应用；正则模式支持 Imu_data|RollOver）')
         self._regex_edit.returnPressed.connect(self._apply_filter)
         regex_row = QWidget()
         rl = QHBoxLayout(regex_row)
@@ -2370,8 +2333,8 @@ class _QtFilterPanel(QDockWidget):
         if self._tab is None:
             return
         text = self._regex_edit.text()
-        match_mode = self._match_mode_box.currentData() or 'fuzzy'
-        # 正则模式才做语法预检；模糊/精确匹配不需要编译正则
+        match_mode = self._match_mode_box.currentData() or 'regex'
+        # 正则模式才做语法预检；精确匹配不需要编译正则
         if text and match_mode == 'regex':
             if _is_dangerous_regex(text):
                 self._info_lbl.setText(
@@ -2433,7 +2396,7 @@ class _QtFilterPanel(QDockWidget):
         lines = self._tab.all_lines()
         tags = self._tab._line_tags
         text = self._regex_edit.text()
-        match_mode = self._match_mode_box.currentData() or 'fuzzy'
+        match_mode = self._match_mode_box.currentData() or 'regex'
         regex = None
         if text and match_mode == 'regex':
             try:
@@ -2457,10 +2420,7 @@ class _QtFilterPanel(QDockWidget):
             if text:
                 scan_ln = ln if len(ln) <= FILTER_MAX_LINE_LEN \
                     else ln[:FILTER_MAX_LINE_LEN]
-                if match_mode == 'fuzzy':
-                    if text not in scan_ln:
-                        continue
-                elif match_mode == 'exact':
+                if match_mode == 'exact':
                     if scan_ln.strip() != text:
                         continue
                 else:  # regex

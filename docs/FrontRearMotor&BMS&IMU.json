@@ -58,31 +58,6 @@
       "hover_show_last": true
     },
     {
-      "title": "imu",
-      "x_label": "时间 (s)",
-      "y_label": "值",
-      "vars": [
-        "imu.PitchAngle",
-        "imu.RollAngle",
-        "imu.SlopeAngle"
-      ],
-      "var_visibility": {},
-      "show_max": true,
-      "show_min": true,
-      "show_avg": false,
-      "show_last": false,
-      "show_table": false,
-      "show_hover": true,
-      "legend_pos": "top-right",
-      "legend_font_size": 9,
-      "legend_auto_avoid": true,
-      "hover_mode": "all",
-      "hover_show_max": true,
-      "hover_show_min": true,
-      "hover_show_avg": true,
-      "hover_show_last": true
-    },
-    {
       "title": "后行走电机",
       "x_label": "时间 (s)",
       "y_label": "值",
@@ -111,244 +86,267 @@
       "hover_show_min": true,
       "hover_show_avg": true,
       "hover_show_last": true
+    },
+    {
+      "title": "数据曲线",
+      "x_label": "时间 (s)",
+      "y_label": "值",
+      "vars": [
+        "hall_value"
+      ],
+      "var_visibility": {},
+      "show_max": false,
+      "show_min": false,
+      "show_avg": false,
+      "show_last": false,
+      "show_table": false,
+      "show_hover": true,
+      "legend_pos": "top-right",
+      "legend_font_size": 9,
+      "legend_auto_avoid": true,
+      "hover_mode": "current",
+      "hover_show_max": true,
+      "hover_show_min": true,
+      "hover_show_avg": true,
+      "hover_show_last": true
     }
   ],
   "var_meta": {
-    "motor.L30_MA_state": {
+    "motor.L31_MA_state": {
       "color": "#569cd6",
-      "label": "VCU1 MA state",
+      "label": "VCU2 MA state",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_faultCode": {
+    "motor.L31_MA_faultCode": {
       "color": "#ce9178",
-      "label": "VCU1 MA faultCode",
+      "label": "VCU2 MA faultCode",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_tgt_ang": {
+    "motor.L31_MA_tgt_ang": {
       "color": "#4ec9b0",
-      "label": "VCU1 MA tgt_ang",
+      "label": "VCU2 MA tgt_ang",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_out_ang": {
+    "motor.L31_MA_out_ang": {
       "color": "#dcdcaa",
-      "label": "VCU1 MA out_ang",
+      "label": "VCU2 MA out_ang",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_tgt_spd": {
+    "motor.L31_MA_tgt_spd": {
       "color": "#c586c0",
-      "label": "VCU1 MA tgt_spd",
+      "label": "VCU2 MA tgt_spd",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_outavg_spd": {
+    "motor.L31_MA_outavg_spd": {
       "color": "#f48771",
-      "label": "VCU1 MA outavg_spd",
+      "label": "VCU2 MA outavg_spd",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_iq_ref": {
+    "motor.L31_MA_iq_ref": {
       "color": "#6a9955",
-      "label": "VCU1 MA iq_ref",
+      "label": "VCU2 MA iq_ref",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_iq_fbk": {
+    "motor.L31_MA_iq_fbk": {
       "color": "#9cdcfe",
-      "label": "VCU1 MA iq_fbk",
+      "label": "VCU2 MA iq_fbk",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_id_fbk": {
+    "motor.L31_MA_id_fbk": {
       "color": "#d16969",
-      "label": "VCU1 MA id_fbk",
+      "label": "VCU2 MA id_fbk",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_uq": {
+    "motor.L31_MA_uq": {
       "color": "#b5cea8",
-      "label": "VCU1 MA uq",
+      "label": "VCU2 MA uq",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_ud": {
+    "motor.L31_MA_ud": {
       "color": "#569cd6",
-      "label": "VCU1 MA ud",
+      "label": "VCU2 MA ud",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_torque": {
+    "motor.L31_MA_torque": {
       "color": "#ce9178",
-      "label": "VCU1 MA torque",
+      "label": "VCU2 MA torque",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_in_pwr": {
+    "motor.L31_MA_in_pwr": {
       "color": "#4ec9b0",
-      "label": "VCU1 MA in_pwr",
+      "label": "VCU2 MA in_pwr",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_out_pwr": {
+    "motor.L31_MA_out_pwr": {
       "color": "#dcdcaa",
-      "label": "VCU1 MA out_pwr",
+      "label": "VCU2 MA out_pwr",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MA_temp": {
+    "motor.L31_MA_temp": {
       "color": "#c586c0",
-      "label": "VCU1 MA temp",
+      "label": "VCU2 MA temp",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_state": {
+    "motor.L31_MB_state": {
       "color": "#f48771",
-      "label": "VCU1 MB state",
+      "label": "VCU2 MB state",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_faultCode": {
+    "motor.L31_MB_faultCode": {
       "color": "#6a9955",
-      "label": "VCU1 MB faultCode",
+      "label": "VCU2 MB faultCode",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_tgt_ang": {
+    "motor.L31_MB_tgt_ang": {
       "color": "#9cdcfe",
-      "label": "VCU1 MB tgt_ang",
+      "label": "VCU2 MB tgt_ang",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_out_ang": {
+    "motor.L31_MB_out_ang": {
       "color": "#d16969",
-      "label": "VCU1 MB out_ang",
+      "label": "VCU2 MB out_ang",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_tgt_spd": {
+    "motor.L31_MB_tgt_spd": {
       "color": "#b5cea8",
-      "label": "VCU1 MB tgt_spd",
+      "label": "VCU2 MB tgt_spd",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_outavg_spd": {
+    "motor.L31_MB_outavg_spd": {
       "color": "#569cd6",
-      "label": "VCU1 MB outavg_spd",
+      "label": "VCU2 MB outavg_spd",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_iq_ref": {
+    "motor.L31_MB_iq_ref": {
       "color": "#ce9178",
-      "label": "VCU1 MB iq_ref",
+      "label": "VCU2 MB iq_ref",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_iq_fbk": {
+    "motor.L31_MB_iq_fbk": {
       "color": "#4ec9b0",
-      "label": "VCU1 MB iq_fbk",
+      "label": "VCU2 MB iq_fbk",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_id_fbk": {
+    "motor.L31_MB_id_fbk": {
       "color": "#dcdcaa",
-      "label": "VCU1 MB id_fbk",
+      "label": "VCU2 MB id_fbk",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_uq": {
+    "motor.L31_MB_uq": {
       "color": "#c586c0",
-      "label": "VCU1 MB uq",
+      "label": "VCU2 MB uq",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_ud": {
+    "motor.L31_MB_ud": {
       "color": "#f48771",
-      "label": "VCU1 MB ud",
+      "label": "VCU2 MB ud",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_torque": {
+    "motor.L31_MB_torque": {
       "color": "#6a9955",
-      "label": "VCU1 MB torque",
+      "label": "VCU2 MB torque",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_in_pwr": {
+    "motor.L31_MB_in_pwr": {
       "color": "#9cdcfe",
-      "label": "VCU1 MB in_pwr",
+      "label": "VCU2 MB in_pwr",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_out_pwr": {
+    "motor.L31_MB_out_pwr": {
       "color": "#d16969",
-      "label": "VCU1 MB out_pwr",
+      "label": "VCU2 MB out_pwr",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L30_MB_temp": {
+    "motor.L31_MB_temp": {
       "color": "#b5cea8",
-      "label": "VCU1 MB temp",
+      "label": "VCU2 MB temp",
       "y_min": null,
       "y_max": null,
       "warn_min": null,
@@ -698,6 +696,254 @@
       "warn_min": null,
       "warn_max": null
     },
+    "imu.GyroOffsetX": {
+      "color": "#4ec9b0",
+      "label": "GyroOffsetX",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_state": {
+      "color": "#569cd6",
+      "label": "VCU1 MA state",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_faultCode": {
+      "color": "#ce9178",
+      "label": "VCU1 MA faultCode",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_tgt_ang": {
+      "color": "#4ec9b0",
+      "label": "VCU1 MA tgt_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_out_ang": {
+      "color": "#dcdcaa",
+      "label": "VCU1 MA out_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_tgt_spd": {
+      "color": "#c586c0",
+      "label": "VCU1 MA tgt_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_outavg_spd": {
+      "color": "#f48771",
+      "label": "VCU1 MA outavg_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_iq_ref": {
+      "color": "#6a9955",
+      "label": "VCU1 MA iq_ref",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_iq_fbk": {
+      "color": "#9cdcfe",
+      "label": "VCU1 MA iq_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_id_fbk": {
+      "color": "#d16969",
+      "label": "VCU1 MA id_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_uq": {
+      "color": "#b5cea8",
+      "label": "VCU1 MA uq",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_ud": {
+      "color": "#569cd6",
+      "label": "VCU1 MA ud",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_torque": {
+      "color": "#ce9178",
+      "label": "VCU1 MA torque",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_in_pwr": {
+      "color": "#4ec9b0",
+      "label": "VCU1 MA in_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_out_pwr": {
+      "color": "#dcdcaa",
+      "label": "VCU1 MA out_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MA_temp": {
+      "color": "#c586c0",
+      "label": "VCU1 MA temp",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_state": {
+      "color": "#f48771",
+      "label": "VCU1 MB state",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_faultCode": {
+      "color": "#6a9955",
+      "label": "VCU1 MB faultCode",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_tgt_ang": {
+      "color": "#9cdcfe",
+      "label": "VCU1 MB tgt_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_out_ang": {
+      "color": "#d16969",
+      "label": "VCU1 MB out_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_tgt_spd": {
+      "color": "#b5cea8",
+      "label": "VCU1 MB tgt_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_outavg_spd": {
+      "color": "#569cd6",
+      "label": "VCU1 MB outavg_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_iq_ref": {
+      "color": "#ce9178",
+      "label": "VCU1 MB iq_ref",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_iq_fbk": {
+      "color": "#4ec9b0",
+      "label": "VCU1 MB iq_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_id_fbk": {
+      "color": "#dcdcaa",
+      "label": "VCU1 MB id_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_uq": {
+      "color": "#c586c0",
+      "label": "VCU1 MB uq",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_ud": {
+      "color": "#f48771",
+      "label": "VCU1 MB ud",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_torque": {
+      "color": "#6a9955",
+      "label": "VCU1 MB torque",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_in_pwr": {
+      "color": "#9cdcfe",
+      "label": "VCU1 MB in_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_out_pwr": {
+      "color": "#d16969",
+      "label": "VCU1 MB out_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L30_MB_temp": {
+      "color": "#b5cea8",
+      "label": "VCU1 MB temp",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
     "motor.Vx": {
       "color": "#dcdcaa",
       "label": "Vx",
@@ -994,246 +1240,6 @@
       "warn_min": null,
       "warn_max": null
     },
-    "motor.L31_MA_state": {
-      "color": "#569cd6",
-      "label": "VCU2 MA state",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_faultCode": {
-      "color": "#ce9178",
-      "label": "VCU2 MA faultCode",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_tgt_ang": {
-      "color": "#4ec9b0",
-      "label": "VCU2 MA tgt_ang",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_out_ang": {
-      "color": "#dcdcaa",
-      "label": "VCU2 MA out_ang",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_tgt_spd": {
-      "color": "#c586c0",
-      "label": "VCU2 MA tgt_spd",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_outavg_spd": {
-      "color": "#f48771",
-      "label": "VCU2 MA outavg_spd",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_iq_ref": {
-      "color": "#6a9955",
-      "label": "VCU2 MA iq_ref",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_iq_fbk": {
-      "color": "#9cdcfe",
-      "label": "VCU2 MA iq_fbk",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_id_fbk": {
-      "color": "#d16969",
-      "label": "VCU2 MA id_fbk",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_uq": {
-      "color": "#b5cea8",
-      "label": "VCU2 MA uq",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_ud": {
-      "color": "#569cd6",
-      "label": "VCU2 MA ud",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_torque": {
-      "color": "#ce9178",
-      "label": "VCU2 MA torque",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_in_pwr": {
-      "color": "#4ec9b0",
-      "label": "VCU2 MA in_pwr",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_out_pwr": {
-      "color": "#dcdcaa",
-      "label": "VCU2 MA out_pwr",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MA_temp": {
-      "color": "#c586c0",
-      "label": "VCU2 MA temp",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_state": {
-      "color": "#f48771",
-      "label": "VCU2 MB state",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_faultCode": {
-      "color": "#6a9955",
-      "label": "VCU2 MB faultCode",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_tgt_ang": {
-      "color": "#9cdcfe",
-      "label": "VCU2 MB tgt_ang",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_out_ang": {
-      "color": "#d16969",
-      "label": "VCU2 MB out_ang",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_tgt_spd": {
-      "color": "#b5cea8",
-      "label": "VCU2 MB tgt_spd",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_outavg_spd": {
-      "color": "#569cd6",
-      "label": "VCU2 MB outavg_spd",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_iq_ref": {
-      "color": "#ce9178",
-      "label": "VCU2 MB iq_ref",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_iq_fbk": {
-      "color": "#4ec9b0",
-      "label": "VCU2 MB iq_fbk",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_id_fbk": {
-      "color": "#dcdcaa",
-      "label": "VCU2 MB id_fbk",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_uq": {
-      "color": "#c586c0",
-      "label": "VCU2 MB uq",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_ud": {
-      "color": "#f48771",
-      "label": "VCU2 MB ud",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_torque": {
-      "color": "#6a9955",
-      "label": "VCU2 MB torque",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_in_pwr": {
-      "color": "#9cdcfe",
-      "label": "VCU2 MB in_pwr",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_out_pwr": {
-      "color": "#d16969",
-      "label": "VCU2 MB out_pwr",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
-    "motor.L31_MB_temp": {
-      "color": "#b5cea8",
-      "label": "VCU2 MB temp",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
     "bms.state": {
       "color": "#569cd6",
       "label": "整车状态",
@@ -1490,14 +1496,6 @@
       "warn_min": null,
       "warn_max": null
     },
-    "imu.GyroOffsetX": {
-      "color": "#4ec9b0",
-      "label": "GyroOffsetX",
-      "y_min": null,
-      "y_max": null,
-      "warn_min": null,
-      "warn_max": null
-    },
     "imu.SwPitchAcc": {
       "color": "#dcdcaa",
       "label": "SwPitchAcc",
@@ -1589,6 +1587,262 @@
     "col4": {
       "color": "#c586c0",
       "label": "col4",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_state": {
+      "color": "#f48771",
+      "label": "VCU4 MA state",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_faultCode": {
+      "color": "#6a9955",
+      "label": "VCU4 MA faultCode",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_tgt_ang": {
+      "color": "#9cdcfe",
+      "label": "VCU4 MA tgt_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_out_ang": {
+      "color": "#d16969",
+      "label": "VCU4 MA out_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_tgt_spd": {
+      "color": "#b5cea8",
+      "label": "VCU4 MA tgt_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_outavg_spd": {
+      "color": "#569cd6",
+      "label": "VCU4 MA outavg_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_iq_ref": {
+      "color": "#ce9178",
+      "label": "VCU4 MA iq_ref",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_iq_fbk": {
+      "color": "#4ec9b0",
+      "label": "VCU4 MA iq_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_id_fbk": {
+      "color": "#dcdcaa",
+      "label": "VCU4 MA id_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_uq": {
+      "color": "#c586c0",
+      "label": "VCU4 MA uq",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_ud": {
+      "color": "#f48771",
+      "label": "VCU4 MA ud",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_torque": {
+      "color": "#6a9955",
+      "label": "VCU4 MA torque",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_in_pwr": {
+      "color": "#9cdcfe",
+      "label": "VCU4 MA in_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_out_pwr": {
+      "color": "#d16969",
+      "label": "VCU4 MA out_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MA_temp": {
+      "color": "#b5cea8",
+      "label": "VCU4 MA temp",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_state": {
+      "color": "#569cd6",
+      "label": "VCU4 MB state",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_faultCode": {
+      "color": "#ce9178",
+      "label": "VCU4 MB faultCode",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_tgt_ang": {
+      "color": "#4ec9b0",
+      "label": "VCU4 MB tgt_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_out_ang": {
+      "color": "#dcdcaa",
+      "label": "VCU4 MB out_ang",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_tgt_spd": {
+      "color": "#c586c0",
+      "label": "VCU4 MB tgt_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_outavg_spd": {
+      "color": "#f48771",
+      "label": "VCU4 MB outavg_spd",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_iq_ref": {
+      "color": "#6a9955",
+      "label": "VCU4 MB iq_ref",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_iq_fbk": {
+      "color": "#9cdcfe",
+      "label": "VCU4 MB iq_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_id_fbk": {
+      "color": "#d16969",
+      "label": "VCU4 MB id_fbk",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_uq": {
+      "color": "#b5cea8",
+      "label": "VCU4 MB uq",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_ud": {
+      "color": "#569cd6",
+      "label": "VCU4 MB ud",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_torque": {
+      "color": "#ce9178",
+      "label": "VCU4 MB torque",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_in_pwr": {
+      "color": "#4ec9b0",
+      "label": "VCU4 MB in_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_out_pwr": {
+      "color": "#dcdcaa",
+      "label": "VCU4 MB out_pwr",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "motor.L33_MB_temp": {
+      "color": "#c586c0",
+      "label": "VCU4 MB temp",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "hall_value": {
+      "color": "#f48771",
+      "label": "hall_value",
+      "y_min": null,
+      "y_max": null,
+      "warn_min": null,
+      "warn_max": null
+    },
+    "hall_value_2": {
+      "color": "#6a9955",
+      "label": "hall_value_2",
       "y_min": null,
       "y_max": null,
       "warn_min": null,

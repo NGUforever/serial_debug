@@ -36,7 +36,7 @@
     "period_ms": 2000
   },
   {
-    "cmd": "AT+EMOTORDIRECT=500,900,-900,2000,2000,0%",
+    "cmd": "AT+EMOTORDIRECT=0,0,0,1,2000,0,1000%",
     "desc": "ECU控制整机速度",
     "seq": 0,
     "period_ms": 100
@@ -74,8 +74,8 @@
   {
     "cmd": "AT+ERESET%",
     "desc": "ECU重启",
-    "seq": 0,
-    "period_ms": 0
+    "seq": 2,
+    "period_ms": 200
   },
   {
     "cmd": "AT+EDIS=1,1,1,1,7,7%",
@@ -162,10 +162,10 @@
     "period_ms": 0
   },
   {
-    "cmd": "",
+    "cmd": "AT+EENFAC%",
     "desc": "",
-    "seq": 0,
-    "period_ms": 0
+    "seq": 1,
+    "period_ms": 100
   },
   {
     "cmd": "",
