@@ -39,11 +39,21 @@ bash packaging/install_linux.sh --uninstall
 
 ### Docker 构建（保证 glibc 兼容）
 
-Ubuntu 22.04 LTS 是构建基线，二进制要求目标机 glibc >= 2.35：
+**双基线策略（2026-12 起）**：
+- **构建基线 = Ubuntu 22.04**（glibc 2.35）——22.04 构建的产物天然向上兼容 24.04 / 26.04，兼容范围最大化
+- **验证基线 = Ubuntu 26.04**（最新 LTS）——每次发版前，构建产物必须在 26.04 实机完成安装 + 启动冒烟（用户开发机即 26.04）
+
+`build_linux.sh` 在裸 ubuntu:22.04 容器内会自动 apt 安装 python3/pip/构建依赖，直接跑即可：
 
 ```
-docker run --rm -v $(pwd):/work -w /work ubuntu:22.04 \
-  bash -c "apt-get update && apt-get install -y python3 python3-pip python3-tk tk-dev binutils && bash packaging/build_linux.sh"
+docker run --rm -v $(pwd):/work -w /work ubuntu:22.04 bash packaging/build_linux.sh
+```
+
+发版前验证（不可跳过，见 memory/FACT.md 发布强要求）：
+
+```
+bash packaging/install_linux.sh          # 26.04 实机安装
+~/.local/bin/eds --view /tmp/x.log       # 启动冒烟，确认无依赖错误
 ```
 
 ### 常见依赖问题

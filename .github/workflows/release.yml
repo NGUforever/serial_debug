@@ -18,8 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         # Linux 固定 ubuntu-22.04（glibc 2.35 兼容基线，见 packaging/README.md）。
-        #   ubuntu-latest 当前是 24.04（glibc 2.39），其上构建的二进制在 22.04 上跑不了，
+        #   ubuntu-latest 当前是 24.04+，其上构建的二进制在 22.04 上跑不了，
         #   会破坏"目标机 glibc >= 2.35"承诺。
+        #   22.04 构建产物天然向上兼容 24.04/26.04；新系统（26.04）实机验证
+        #   由发布流程承担（memory/FACT.md 发布强要求），不在 CI 内。
         # macOS 固定 macos-latest（当前 macOS 26 Arm64 / Apple Silicon）。
         #   先只产 arm64，产物名带 arm64；不做 universal2（PyInstaller 在只有 arm64
         #   解释器的 runner 上产 universal2 会失败或实际只产 arm64，误导用户）。

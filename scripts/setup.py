@@ -324,16 +324,54 @@ def _has_uv() -> bool:
     return shutil.which('uv') is not None
 
 
+def _ensure_uv(plat: str) -> bool:
+    """确保 uv 可用：Linux 强制要求（没有则自动安装），win/mac 尽量用不强制。
+
+    Linux 安装方式：官方安装脚本（astral.sh），装到 ~/.local/bin/uv。
+    返回 True 表示 uv 可用。
+    """
+    if _has_uv():
+        return True
+    if plat != 'linux':
+        # win/mac：uv 可选，没有就走 python -m venv fallback
+        print('    uv 未安装（Windows/macOS 不强制，回退 python -m venv；'
+              '建议 winget install astral-sh.uv 或 brew install uv）')
+        return False
+    # Linux：团队规则"虚拟环境统一用 uv"，没有就自动装
+    print('    Linux 未检测到 uv，自动安装（团队规则：venv 统一用 uv）...')
+    installer = os.path.expanduser('~/.cache/eds-uv-installer.sh')
+    try:
+        os.makedirs(os.path.dirname(installer), exist_ok=True)
+        import urllib.request
+        urllib.request.urlretrieve('https://astral.sh/uv/install.sh', installer)
+        subprocess.check_call(['bash', installer])
+    except Exception as e:
+        print(f'    uv 自动安装失败：{e}')
+        print('    请手动安装：curl -LsSf https://astral.sh/uv/install.sh | sh')
+        print('    然后重跑 install_source')
+        return False
+    # 安装脚本默认装到 ~/.local/bin 或 ~/.cargo/bin，当前进程 PATH 可能没有
+    for cand in (os.path.expanduser('~/.local/bin/uv'),
+                 os.path.expanduser('~/.cargo/bin/uv')):
+        if os.path.exists(cand):
+            os.environ['PATH'] = (os.path.dirname(cand) + os.pathsep
+                                  + os.environ.get('PATH', ''))
+            print(f'    uv 已安装：{cand}')
+            return True
+    return _has_uv()
+
+
 def _create_venv(plat: str, venv_dir: str) -> str:
-    """建 venv，优先用 uv，没装 fallback 到 python -m venv。
+    """建 venv：Linux 强制 uv（自动安装），win/mac 优先 uv、无则 python -m venv。
 
     返回 venv 内 python 的路径。
     """
-    if _has_uv():
+    uv_ok = _ensure_uv(plat)
+    if uv_ok:
         print('    使用 uv 创建 venv（比 python -m venv 快 10-100 倍）')
         subprocess.check_call(['uv', 'venv', venv_dir])
     else:
-        print('    uv 未安装，使用 python -m venv（可 pip install uv 加速）')
+        print('    使用 python -m venv（可安装 uv 加速：pip install uv）')
         subprocess.check_call([sys.executable, '-m', 'venv', venv_dir])
     return _venv_bin(plat, venv_dir, 'python')
 

@@ -27,6 +27,14 @@ if [ "$1" = "--appimage" ]; then
     MAKE_APPIMAGE=1
 fi
 
+# 容器内（ubuntu:22.04 等）自动补齐 python3/pip，宿主机有则跳过
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "==> 检测到无 python3，容器内自动安装构建依赖..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq && apt-get install -y -qq python3 python3-pip python3-venv \
+        binutils tk-dev libgl1 libglib2.0-0 >/dev/null
+fi
+
 # 安装 Python 依赖（多镜像源 fallback，避免单源失败就死）
 echo "==> 安装 Python 依赖（pip 镜像源 fallback）..."
 python3 scripts/pip_install_with_fallback.py -r requirements.txt pyinstaller

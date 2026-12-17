@@ -99,10 +99,10 @@ _check_qt_libs() {
     fi
 }
 
-# 检测 glibc >= 构建基线（当前在 Ubuntu 26.04 / glibc 2.43 上构建；
-# 若产物需兼容更老系统，须改用对应最老系统的容器构建，见 memory/FACT.md 发布强要求）
+# 检测 glibc >= 构建基线（双基线策略：正式产物在 ubuntu:22.04 容器构建，
+# glibc 2.35；26.04 实机只做安装验证。见 memory/FACT.md 发布强要求）
 GLIBC_MAJOR_MIN=2
-GLIBC_MINOR_MIN=43
+GLIBC_MINOR_MIN=35
 _check_glibc() {
     local ver
     ver=$(ldd --version 2>/dev/null | head -n1 | awk '{print $NF}')
@@ -115,8 +115,8 @@ _check_glibc() {
     minor=$(echo "$ver" | cut -d. -f2)
     if [ "$major" -lt "$GLIBC_MAJOR_MIN" ] || { [ "$major" -eq "$GLIBC_MAJOR_MIN" ] && [ "$minor" -lt "$GLIBC_MINOR_MIN" ]; }; then
         echo "==> 警告：glibc $ver < ${GLIBC_MAJOR_MIN}.${GLIBC_MINOR_MIN}"
-        echo "    当前构建基线是 Ubuntu 26.04 (glibc 2.43)，低版本系统可能跑不起来"
-        echo "    解决：用对应最老目标系统的 docker 容器重新构建"
+        echo "    构建基线是 Ubuntu 22.04 (glibc 2.35)，更低版本系统可能跑不起来"
+        echo "    解决：升级系统，或用对应最老目标系统的 docker 容器重新构建"
     fi
 }
 

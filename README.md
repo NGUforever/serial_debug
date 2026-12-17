@@ -46,9 +46,13 @@
 ```bash
 git clone https://gitee.com/ericslzwang/serial_debug.git
 cd serial_debug
-pip install -e .
-serial_debug
+python scripts/setup.py install_source   # 自动建 .venv + 装依赖 + 桌面快捷方式
+bash run.sh                              # 或点桌面图标
 ```
+
+**虚拟环境策略**：venv 一律创建在 `setup.py` 同级仓库根目录（`.venv/`）。
+- **Linux**：强制用 `uv` 创建（`uv venv`），未安装 uv 时自动从 astral.sh 装好再继续
+- **Windows / macOS**：优先 `uv`，未安装时回退 `python -m venv`（不强制）
 
 ## 使用
 
