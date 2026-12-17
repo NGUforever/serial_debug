@@ -99,7 +99,10 @@ _check_qt_libs() {
     fi
 }
 
-# 检测 glibc >= 2.35（Ubuntu 22.04 LTS 是构建基线）
+# 检测 glibc >= 构建基线（当前在 Ubuntu 26.04 / glibc 2.43 上构建；
+# 若产物需兼容更老系统，须改用对应最老系统的容器构建，见 memory/FACT.md 发布强要求）
+GLIBC_MAJOR_MIN=2
+GLIBC_MINOR_MIN=43
 _check_glibc() {
     local ver
     ver=$(ldd --version 2>/dev/null | head -n1 | awk '{print $NF}')
@@ -110,10 +113,10 @@ _check_glibc() {
     local major minor
     major=$(echo "$ver" | cut -d. -f1)
     minor=$(echo "$ver" | cut -d. -f2)
-    if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 35 ]; }; then
-        echo "==> 警告：glibc $ver < 2.35"
-        echo "    Ubuntu 22.04 构建的二进制可能跑不起来"
-        echo "    建议：升级系统到 Ubuntu 22.04+ 或用 docker ubuntu:22.04 构建"
+    if [ "$major" -lt "$GLIBC_MAJOR_MIN" ] || { [ "$major" -eq "$GLIBC_MAJOR_MIN" ] && [ "$minor" -lt "$GLIBC_MINOR_MIN" ]; }; then
+        echo "==> 警告：glibc $ver < ${GLIBC_MAJOR_MIN}.${GLIBC_MINOR_MIN}"
+        echo "    当前构建基线是 Ubuntu 26.04 (glibc 2.43)，低版本系统可能跑不起来"
+        echo "    解决：用对应最老目标系统的 docker 容器重新构建"
     fi
 }
 
