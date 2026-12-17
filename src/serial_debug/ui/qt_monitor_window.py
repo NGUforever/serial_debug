@@ -2197,11 +2197,17 @@ class QtMonitorWindow:
         # 性能：antialias=True 在大数据量下显著拖慢绘制，关闭（降采样后
         # 点数已少，锯齿可忽略）。
         pg.setConfigOption('antialias', False)
-        try:
-            pg.setConfigOption('useOpenGL', True)
-            pg.setConfigOption('enableExperimental', True)
-        except Exception:
-            pass
+        # useOpenGL 默认关闭：Wayland/无 EGL 环境（如 NVIDIA 驱动未装
+        # libEGL、远程会话）下 QOpenGLWidget 渲染管线失败，出现
+        # "QRhiGles2: Failed to create context" + QPainter 全废，窗口
+        # 白屏看似"打不开"。降采样后软件渲染性能足够（30 万行 0.85s）。
+        # 需要硬件加速的用户可设 EDS_USE_OPENGL=1 强制开启。
+        if os.environ.get('EDS_USE_OPENGL') == '1':
+            try:
+                pg.setConfigOption('useOpenGL', True)
+                pg.setConfigOption('enableExperimental', True)
+            except Exception:
+                pass
 
         win = QMainWindow()
         win.setWindowTitle('数据监视窗口')

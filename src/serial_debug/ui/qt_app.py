@@ -606,9 +606,9 @@ class QtSerialDebugApp:
         act_refresh_ports.triggered.connect(self._refresh_ports)
         m_tools.addAction(act_refresh_ports)
 
-        # 视图菜单
+        # 视图菜单（只放布局/显隐/主题类；打开功能类入口统一在工具菜单）
         m_view = mb.addMenu('视图')
-        # AT 命令面板模式
+        # AT 命令面板显示模式（布局语义：嵌入/独立/隐藏）
         from PySide6.QtWidgets import QMenu
         at_mode_menu = QMenu('AT 命令面板', win)
         self._act_at_embedded = at_mode_menu.addAction('嵌入侧栏')
@@ -621,13 +621,7 @@ class QtSerialDebugApp:
         self._act_at_hidden.setCheckable(True)
         self._act_at_hidden.triggered.connect(lambda: self._apply_at_mode('hidden'))
         m_view.addMenu(at_mode_menu)
-        m_view.addSeparator()
-        # 监视窗口
-        act_monitor = QAction('数据监视窗口…', win)
-        act_monitor.setShortcut('Ctrl+M')
-        act_monitor.triggered.connect(self._open_qt_monitor)
-        m_view.addAction(act_monitor)
-        # 日志查看器（集成 Tab / 独立窗口）
+        # 日志查看器显示模式（布局语义：集成 Tab / 独立窗口）
         log_mode_menu = QMenu('日志查看器', win)
         self._act_log_embedded = log_mode_menu.addAction('集成 Tab')
         self._act_log_embedded.setCheckable(True)
@@ -638,6 +632,7 @@ class QtSerialDebugApp:
         self._act_log_detached.triggered.connect(
             lambda: self._apply_log_mode('detached'))
         m_view.addMenu(log_mode_menu)
+        m_view.addSeparator()
         m_view.addSeparator()
         # 工具栏显隐
         self._act_toolbar = QAction('工具栏', win)
