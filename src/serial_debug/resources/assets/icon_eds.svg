@@ -1,31 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#1e293b"/>
+      <stop offset="0" stop-color="#4c1d95"/><stop offset="1" stop-color="#1e1b4b"/>
     </linearGradient>
-    <linearGradient id="ac" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#2563eb"/>
+    <linearGradient id="fg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#818cf8"/>
     </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.7" r="0.6">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <!-- 底板：大圆角 squircle -->
   <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
-  <!-- 顶部高光 -->
-  <rect width="1024" height="512" rx="232" fill="#ffffff" opacity="0.05"/>
-  <!-- 芯片引脚点 2x2（右上，弱化） -->
-  <g fill="#7dd3fc" opacity="0.35">
-    <circle cx="836" cy="150" r="26"/><circle cx="924" cy="150" r="26"/>
-    <circle cx="836" cy="238" r="26"/><circle cx="924" cy="238" r="26"/>
+  <rect width="1024" height="1024" rx="232" fill="url(#glow)"/>
+  <rect width="1024" height="341" rx="232" fill="#ffffff" opacity="0.05"/>
+  <!-- 走线 1：右上 → 节点A -->
+  <g fill="none" stroke="url(#fg)" stroke-width="76" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 819 70 L 819 161 L 735 245 L 560 245"/>
+    <!-- 走线 2：左下 → 节点B -->
+    <path d="M 173 922 L 173 762 L 257 678 L 440 678"/>
+    <!-- 节点连线 -->
+    <path d="M 512 678 L 705 678" stroke-width="52"/>
   </g>
-  <!-- 主体 E：竖笔 + 顶横 + 底横 -->
-  <g fill="url(#ac)">
-    <rect x="292" y="260" width="78" height="582"/>
-    <rect x="292" y="260" width="378" height="78"/>
-    <rect x="292" y="764" width="378" height="78"/>
-  </g>
-  <!-- 中横笔 = 正弦波（粗圆头） -->
-  <path d="M 324 512
-           C 372 404, 420 404, 468 512
-           S 564 620, 612 512
-           S 660 428, 670 470"
-        fill="none" stroke="#4a90e8" stroke-width="64" stroke-linecap="round"/>
+  <!-- 节点 A / B -->
+  <circle cx="390" cy="245" r="52" fill="#4c1d95" stroke="url(#fg)" stroke-width="56"/>
+  <circle cx="602" cy="678" r="52" fill="#4c1d95" stroke="url(#fg)" stroke-width="56"/>
+  <circle cx="757" cy="678" r="13" fill="#a5b4fc"/>
 </svg>
