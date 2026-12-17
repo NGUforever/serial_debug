@@ -11,6 +11,15 @@
 #   ~/.local/share/applications/eds.desktop   应用菜单入口
 #   ~/.local/share/icons/hicolor/.../eds.*    图标
 #
+#   ~/.local/share/icons/hicolor/.../eds.*    图标
+#   ~/.local/share/eds/tools/      串口专驱脚本（CH340/CH343/CMSIS-DAP）
+#   ~/.local/bin/eds-drivers       专驱一键安装命令
+#
+# 专驱说明：Linux 自带 cdc_acm/ch341 通用驱动会把 CH340/CH343 识别成
+# /dev/ttyACM* 或 ttyUSB*，通信延迟大且 DAP 调试接口无权限。
+# 安装时检测到相关 USB 设备会询问是否安装厂商专驱（需 sudo）；
+# 也可随时手动运行 eds-drivers。
+#
 # 卸载原则：只删除上述 EDS 专属路径；删除前逐一校验目标确实是
 # EDS 的文件（内容指纹匹配），不匹配则跳过并报告，绝不误删。
 set -e
@@ -21,6 +30,34 @@ BIN_DIR="$HOME/.local/bin"
 APP_DIR="$HOME/.local/share/applications"
 ICON_BASE="$HOME/.local/share/icons/hicolor"
 CONFIG_DIR="$HOME/.config/serial_debug"
+
+# ---- 串口专驱（CH340/CH343/CMSIS-DAP）----
+install_serial_drivers() {
+    local tools_dir="$1"
+    echo "==> 安装串口厂商专驱（需要 sudo，可能联网下载驱动源码）..."
+    echo "    说明：系统自带 cdc_acm/ch341 是通用驱动，CH340/CH343 专驱"
+    echo "    能降低延迟并稳定识别；DAP 调试器需要 udev 规则开放权限。"
+    local failed=0
+    for script in fix_ch340_driver.sh fix_ch343_driver.sh fix_cmsis_dap_vllink.sh; do
+        if [ -f "$tools_dir/$script" ]; then
+            echo ""
+            echo "==> [$script]"
+            sudo bash "$tools_dir/$script" || {
+                echo "    [$script] 失败（不阻塞 EDS 使用，可稍后手动重跑："
+                echo "     sudo bash $tools_dir/$script）"
+                failed=1
+            }
+        fi
+    done
+    [ "$failed" -eq 0 ] && echo "==> 专驱全部安装完成。" \
+        || echo "==> 部分专驱失败，可稍后手动重跑：eds-drivers"
+}
+
+detect_wch_dap_devices() {
+    # 检测已插的 WCH (1a86) / CMSIS-DAP vllink (1209:6666) 设备
+    command -v lsusb >/dev/null 2>&1 || return 1
+    lsusb 2>/dev/null | grep -qiE "1a86:|1209:6666"
+}
 
 # ---- 工具函数：安全删除（内容校验，防止变量为空/路径被改后误删） ----
 _safe_rm_file() {
@@ -57,6 +94,8 @@ if [ "$1" = "--uninstall" ]; then
 
     # 2. 命令行入口（校验内容确实是调用 EDS 的启动器）
     _safe_rm_file "$BIN_DIR/eds" "share/eds/serial_debug"
+    # 专驱一键命令（校验指向 EDS tools 目录）
+    _safe_rm_file "$BIN_DIR/eds-drivers" "share/eds/tools"
 
     # 3. 应用菜单入口（校验 Name=EDS）
     _safe_rm_file "$APP_DIR/eds.desktop" "Name=EDS"
@@ -91,6 +130,12 @@ if [ "$1" = "--uninstall" ]; then
     exit 0
 fi
 
+# --drivers：只装串口专驱（跳过 EDS 安装）
+if [ "$1" = "--drivers" ]; then
+    install_serial_drivers "$SRC_DIR/tools"
+    exit 0
+fi
+
 # ================= 安装 =================
 
 # ---- 1. 复制软件 ----
@@ -103,6 +148,7 @@ mkdir -p "$INSTALL_DIR"
 rm -rf "$INSTALL_DIR"/* 2>/dev/null || true
 cp -r "$SRC_DIR"/. "$INSTALL_DIR/"
 chmod +x "$INSTALL_DIR/serial_debug" "$INSTALL_DIR/run.sh" 2>/dev/null || true
+chmod +x "$INSTALL_DIR"/tools/*.sh 2>/dev/null || true
 
 # ---- 2. 命令行入口 ----
 echo "==> 注册命令 eds ..."
@@ -112,6 +158,12 @@ cat > "$BIN_DIR/eds" << EOF
 exec "$INSTALL_DIR/serial_debug" "\$@"
 EOF
 chmod +x "$BIN_DIR/eds"
+# 专驱一键命令：随时手动重装 CH340/CH343/DAP 驱动
+cat > "$BIN_DIR/eds-drivers" << EOF
+#!/bin/bash
+bash "$INSTALL_DIR/tools/_run_drivers.sh"
+EOF
+chmod +x "$BIN_DIR/eds-drivers"
 case ":$PATH:" in
     *":$BIN_DIR:"*) ;;
     *) NEED_PATH=1 ;;
@@ -208,3 +260,28 @@ echo ""
 echo "  卸载：bash $SRC_DIR/install.sh --uninstall"
 echo "  详细说明见同目录 README.md"
 echo "=============================================="
+
+# ---- 6. 串口专驱：检测到相关设备时询问是否安装 ----
+if detect_wch_dap_devices; then
+    echo ""
+    echo "==> 检测到 CH340/CH343 或 CMSIS-DAP 调试器已插入。"
+    echo "    Linux 自带 cdc_acm/ch341 通用驱动会把设备识别为 /dev/ttyACM*，"
+    echo "    通信延迟大、DAP 调试接口无权限。建议安装厂商专驱（需 sudo，"
+    echo "    可能联网下载驱动源码编译）。"
+    printf "    现在安装专驱吗？[y/N]: "
+    if [ -t 0 ]; then
+        read -r ANS
+    else
+        ANS="n"
+    fi
+    if [ "$ANS" = "y" ] || [ "$ANS" = "Y" ]; then
+        install_serial_drivers "$INSTALL_DIR/tools"
+    else
+        echo "    跳过。随时可装：eds-drivers（命令）或"
+        echo "    sudo bash $INSTALL_DIR/tools/fix_ch343_driver.sh 等"
+    fi
+else
+    echo ""
+    echo "  串口专驱：未检测到 CH340/CH343/DAP 设备。插上设备后运行"
+    echo "  eds-drivers 可安装厂商专驱（延迟更低、DAP 权限正常）。"
+fi
