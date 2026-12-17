@@ -1180,6 +1180,14 @@ class QtSerialDebugApp:
         from serial_debug.ui import qt_theme
         qt_theme.apply_qss(self._app, theme_name)
         self._apply_theme_to_log()
+        # 同步嵌入的日志查看器窗口：它的筛选面板/Tab 编辑器/高亮色
+        # 基于 lv._theme 自绘，不通知的话客户区会停留在旧浅色
+        # （全局 QSS 只能覆盖普通控件，盖不住这些 setStyleSheet 的局部样式）。
+        if self._log_viewer_win is not None:
+            try:
+                self._log_viewer_win.apply_theme(theme_name)
+            except Exception:
+                pass
         self._save_cfg_debounced()
         # 同步菜单勾选
         self._sync_theme_menu()
