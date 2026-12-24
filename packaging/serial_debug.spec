@@ -62,6 +62,8 @@ a = Analysis(
     datas=[
         (os.path.join(_resources, 'assets'), 'serial_debug/resources/assets'),
         (os.path.join(_resources, 'common_at.json'), 'serial_debug/resources'),
+        # 关于对话框按版本折叠展示 release note（v1.4.0）
+        (os.path.join(_root, 'CHANGELOG.md'), '.'),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -501,6 +501,9 @@ class QtSerialDebugApp:
                 tabs.addTab(lv, '日志查看器')
                 self._central_tabs = tabs
                 win.setCentralWidget(tabs)
+                # 筛选/搜索 DockWidget 转挂主窗口（非顶层 QMainWindow 不渲染
+                # dock，见 _rehost_log_docks 注释），保证嵌入后筛选功能可用
+                self._rehost_log_docks(win)
             except Exception as e:
                 sys.stderr.write(f'日志查看器嵌入失败，退回独立模式: {e}\n')
                 self._log_embedded = False
@@ -650,6 +653,11 @@ class QtSerialDebugApp:
         # 主题子菜单（任务3：模式组 + 主题组）
         self._build_theme_menu(m_view, win)
 
+        # 设置菜单（v1.4.0）：跟随系统时的默认深/浅主题
+        m_settings = mb.addMenu('设置')
+        a_prefs = m_settings.addAction('跟随系统默认主题…')
+        a_prefs.triggered.connect(self._open_theme_prefs_dialog)
+
         # 帮助菜单
         m_help = mb.addMenu('帮助')
         act_about = QAction(_icon(QStyle.SP_MessageBoxInformation),
@@ -778,11 +786,13 @@ class QtSerialDebugApp:
             except Exception:
                 pass
             self._at_window_qt = None
-        # 移除旧嵌入面板
+        # 移除旧嵌入面板。
+        # 注意：QSplitter 没有 removeWidget 方法（原实现误用导致
+        # AttributeError 被 except 吞掉，旧 widget 留在 splitter 内，
+        # 重复切换后新面板宽 0 不显示）。正确做法：setParent(None)
+        # 同步从 splitter 摘除，再 deleteLater 销毁。
         if self._at_panel_widget is not None:
             try:
-                self._at_panel_widget.setVisible(False)
-                self._main_splitter.removeWidget(self._at_panel_widget)
                 self._at_panel_widget.setParent(None)
                 self._at_panel_widget.deleteLater()
             except Exception:
@@ -1256,13 +1266,11 @@ class QtSerialDebugApp:
         kind = themes.THEME_KIND.get(theme_name)
         if kind is None:
             return
-        # 若当前模式与该主题 kind 一致，保持模式；否则切到对应模式
-        # （选深色主题时若 pref=auto/light，改为 dark 让用户意图明确）
+        # 选主题即用户意图明确：选浅色主题 → 浅色模式，选深色主题 → 深色
+        # 模式（含 auto 模式下，否则用户在系统深色时选浅色主题没反应）。
+        # 仅当所选主题 kind 与当前模式不一致时才改模式。
         new_pref = self.theme_pref
-        if self.theme_pref == 'auto':
-            # auto 模式下选主题：保留 auto，只更新 specific
-            pass
-        elif self.theme_pref != kind:
+        if self.theme_pref != kind:
             new_pref = kind
         self._apply_theme(theme_name, pref=new_pref)
 
@@ -1291,7 +1299,7 @@ class QtSerialDebugApp:
             self._theme_mode_actions[pref] = act
         m_theme.addSeparator()
 
-        # 主题组：6 套主题
+        # 主题组：内置 6 套 + VSCode 导入主题（若有）
         theme_grp = QActionGroup(m_theme)
         theme_grp.setExclusive(True)
         self._theme_specific_actions = {}
@@ -1302,8 +1310,81 @@ class QtSerialDebugApp:
             act.triggered.connect(lambda _checked=False, n=name:
                                    self._on_theme_specific_selected(n))
             self._theme_specific_actions[name] = act
+        # VSCode 已安装主题（v1.4.0）：运行时注册，菜单追加在分隔线后
+        try:
+            from serial_debug.ui import vscode_themes
+            vscode_themes.register_vscode_themes(themes)
+            vs_names = [n for n in themes.THEMES if n.startswith('vscode:')]
+            if vs_names:
+                m_theme.addSeparator()
+                for name in vs_names:
+                    act = m_theme.addAction(name)
+                    act.setCheckable(True)
+                    act.setActionGroup(theme_grp)
+                    act.triggered.connect(
+                        lambda _checked=False, n=name:
+                            self._on_theme_specific_selected(n))
+                    self._theme_specific_actions[name] = act
+        except Exception:
+            pass
         self._sync_theme_menu()
         return m_theme
+
+    def _open_theme_prefs_dialog(self):
+        """设置对话框：跟随系统模式下的默认深色/浅色主题（v1.4.0）。
+
+        对应 config 的 theme_specific_dark / theme_specific_light；
+        下拉含内置主题 + VSCode 导入主题（按深浅分组过滤）。
+        """
+        from PySide6.QtWidgets import (
+            QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QComboBox,
+            QDialogButtonBox, QLabel)
+
+        # 确保已注册 VSCode 主题（可能用户从未开过主题菜单）
+        try:
+            from serial_debug.ui import vscode_themes
+            vscode_themes.register_vscode_themes(themes)
+        except Exception:
+            pass
+
+        dlg = QDialog(self._win)
+        dlg.setWindowTitle('跟随系统默认主题')
+        lay = QVBoxLayout(dlg)
+        lay.addWidget(QLabel(
+            '选择"跟随系统"模式下，系统深色/浅色时各自使用的主题。\n'
+            '在主题菜单里直接选某个主题也会更新对应深浅的默认。'))
+        form = QFormLayout()
+        combos = {}
+        for kind, label in (('dark', '系统深色时使用'),
+                            ('light', '系统浅色时使用')):
+            combo = QComboBox()
+            names = [n for n, t in themes.THEMES.items()
+                     if t.get('kind', themes.THEME_KIND.get(n)) == kind]
+            # 内置主题在前（THEME_DISPLAY 顺序），VSCode 在后
+            order = [n for n, _ in themes.THEME_DISPLAY if n in names]
+            order += sorted(n for n in names if n not in order)
+            for n in order:
+                combo.addItem(n)
+            cur = themes.load_specific(kind)
+            if cur in order:
+                combo.setCurrentText(cur)
+            combos[kind] = combo
+            form.addRow(label, combo)
+        lay.addLayout(form)
+        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        lay.addWidget(btns)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        for kind, combo in combos.items():
+            themes.save_specific(kind, combo.currentText())
+        # 立即按当前模式重解析应用（auto 时马上看到效果；fixed 模式不影响）
+        try:
+            self._apply_theme(themes.resolve(self.theme_pref),
+                              pref=self.theme_pref)
+        except Exception:
+            pass
 
     def _sync_theme_menu(self):
         """根据当前 theme_pref + theme_name 同步菜单勾选。"""
@@ -1499,11 +1580,18 @@ class QtSerialDebugApp:
                 self._central_tabs = tabs
                 win.setCentralWidget(tabs)
                 self._log_embedded = True
+                # 筛选/搜索 DockWidget 属于日志窗口（QMainWindow），非顶层
+                # 嵌入时 Qt 不渲染它们 → 与独立窗口功能不一致。转挂到主
+                # 窗口（Qt 会 re-parent），筛选面板出现在主窗口右侧，功能
+                # 与独立日志查看器完全相同。独立模式时归还（见 else 分支）。
+                self._rehost_log_docks(win)
             except Exception as e:
                 sys.stderr.write(f'日志查看器嵌入失败: {e}\n')
         else:
-            # 切独立：先关闭嵌入实例（释放后台线程），再还原中央控件
+            # 切独立：先把 DockWidget 还给日志窗口，再关闭嵌入实例
+            # （释放后台线程），最后还原中央控件
             if self._log_viewer_win is not None:
+                self._rehost_log_docks(self._log_viewer_win)
                 try:
                     self._log_viewer_win.close()
                 except Exception:
@@ -1519,6 +1607,30 @@ class QtSerialDebugApp:
             config.save(cfg)
         except Exception:
             pass
+
+    def _rehost_log_docks(self, host):
+        """把日志查看器的筛选/搜索 DockWidget 重挂到 host（QMainWindow）。
+
+        嵌入模式：host=主窗口（dock 在主窗口右侧/顶部显示，功能同独立窗口）；
+        独立模式：host=日志窗口自身（还原归属）。QMainWindow.addDockWidget
+        会自动 re-parent dock，无需手动 setParent。
+        """
+        lv = self._log_viewer_win
+        if lv is None or host is None:
+            return
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QMainWindow
+        if not isinstance(host, QMainWindow):
+            return
+        for panel, area in (
+                (getattr(lv, '_filter_panel', None), Qt.RightDockWidgetArea),
+                (getattr(lv, '_global_search', None), Qt.TopDockWidgetArea)):
+            if panel is None:
+                continue
+            try:
+                host.addDockWidget(area, panel)
+            except Exception:
+                pass
 
     def _sync_log_mode_actions(self):
         """同步视图菜单里日志查看器模式的勾选状态。"""
@@ -1547,6 +1659,11 @@ class QtSerialDebugApp:
         self._pending_open_files = []
         if not files:
             return
+        # 文件关联启动默认走集成日志查看器（Tab 内打开，筛选/数据监视等功能
+        # 与独立窗口一致）。独立模式下现场切到 embedded 再打开；仅当切换失败
+        # （嵌入构建异常）才退回子进程独立窗口路径。
+        if not self._log_embedded:
+            self._apply_log_mode('embedded')
         if self._log_embedded and self._log_viewer_win is not None:
             for p in files:
                 try:
@@ -1555,7 +1672,7 @@ class QtSerialDebugApp:
                     sys.stderr.write(f'打开文件失败 {p}: {e}\n')
             self._switch_to_log_tab()
         else:
-            # 独立模式：旧路径——env 变量 + 子进程走 _run_log_viewer_only
+            # 嵌入失败兜底：子进程独立日志查看器
             import subprocess
             env = dict(os.environ)
             env['SERIAL_DEBUG_LOG_VIEWER'] = '1'
@@ -1622,28 +1739,136 @@ class QtSerialDebugApp:
             QMessageBox.critical(self._win, '启动失败', str(e))
 
     def _show_about(self):
-        from PySide6.QtWidgets import QMessageBox
+        """关于对话框（v1.4.0）：版本号 + 可折叠的技术栈 / release note。
+
+        release note 按版本从 CHANGELOG.md 解析（打包版读 _internal，
+        源码版读仓库根目录），每个版本一个可展开/收起的小节，默认
+        只展开当前版本。
+        """
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
+                                       QScrollArea, QWidget, QToolButton)
+        from serial_debug import __version__
+
+        dlg = QDialog(self._win)
+        dlg.setWindowTitle('关于 EDS')
+        dlg.resize(640, 560)
+        lay = QVBoxLayout(dlg)
+
+        head = QLabel(f'<h2>EDS</h2><p>嵌入式开发集成工具&nbsp;&nbsp;'
+                      f'<b>v{__version__}</b></p>')
+        head.setTextFormat(Qt.RichText)
+        lay.addWidget(head)
+
+        def _make_section(title: str, body_widget) -> QWidget:
+            """折叠小节：QToolButton 箭头 + 可隐藏内容。"""
+            box = QWidget()
+            v = QVBoxLayout(box)
+            v.setContentsMargins(0, 0, 0, 0)
+            btn = QToolButton()
+            btn.setText(title)
+            btn.setCheckable(True)
+            btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            btn.setArrowType(Qt.RightArrow)
+            btn.setStyleSheet('QToolButton { border: none; font-weight: bold; }')
+            body = body_widget
+            body.setVisible(False)
+            def _toggle(checked):
+                body.setVisible(checked)
+                btn.setArrowType(Qt.DownArrow if checked else Qt.RightArrow)
+            btn.toggled.connect(_toggle)
+            v.addWidget(btn)
+            v.addWidget(body)
+            return box
+
+        # 技术栈（可折叠）
         try:
             import PySide6
-            versions = f'PySide6: {PySide6.__version__}\nPython: {sys.version.split()[0]}'
+            stack_text = (f'PySide6: {PySide6.__version__}\n'
+                          f'Python: {sys.version.split()[0]}')
         except Exception as e:
-            versions = f'版本获取失败: {e}'
-        QMessageBox.information(
-            self._win, '关于',
-            'EDS - 嵌入式开发集成工具\n\n'
-            '技术栈:\n' + versions + '\n\n'
-            '功能:\n'
-            '  - 串口连接 / 断开（端口/波特率/数据位/校验/停止位/流控）\n'
-            '  - 单一日志窗口（发送/响应/日志，按时间顺序，颜色区分）\n'
-            '  - 命令输入 + 发送（Enter 或按钮）\n'
-            '  - 追加 CRLF / 自动滚动 / 时间戳转换 / 原始模式 / 清空\n'
-            '  - 原始模式：串口收到的行原样显示（开机 printf 日志无 LOG_TS）\n'
-            '  - 响应检测 + 超时提示 + pending 配对\n'
-            '  - 主题切换（VSCode Dark+ / 浅色）\n'
-            '  - 工具菜单：数据监视窗口 / AT 命令面板 / 日志查看器\n'
-            '  - 集成模式：日志查看器作为 Tab 嵌入主窗口（可在视图菜单切换）\n'
-            '  - 筛选（正则）+ 日志落盘（独立线程）\n'
-            '  - 默认入口即 Qt（v1.1.0 起无 tkinter 兼容路径）')
+            stack_text = f'版本获取失败: {e}'
+        from PySide6.QtWidgets import QTextEdit
+        stack_body = QTextEdit()
+        stack_body.setPlainText(stack_text)
+        stack_body.setReadOnly(True)
+        stack_body.setMaximumHeight(80)
+        stack_body.setFrameShape(QTextEdit.NoFrame)
+        lay.addWidget(_make_section('技术栈', stack_body))
+
+        # Release notes（可折叠，每版本一节，当前版本默认展开）
+        lay.addWidget(QLabel('<b>版本说明（点击展开）</b>'))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QWidget()
+        iv = QVBoxLayout(inner)
+        iv.setContentsMargins(0, 0, 0, 0)
+        notes = self._load_release_notes()
+        if not notes:
+            iv.addWidget(QLabel('未找到 CHANGELOG.md，无法显示版本说明。'))
+        for ver, date, text in notes:
+            body = QTextEdit()
+            body.setPlainText(text)
+            body.setReadOnly(True)
+            body.setFrameShape(QTextEdit.NoFrame)
+            # 按内容粗略设高（行数 × 行高，封顶 300）
+            n_lines = text.count('\n') + 1
+            body.setFixedHeight(min(60 + n_lines * 20, 300))
+            title = f'v{ver}（{date}）'
+            if ver == __version__:
+                title += '　← 当前版本'
+            sec = _make_section(title, body)
+            iv.addWidget(sec)
+            if ver == __version__:
+                # 默认展开当前版本
+                body.setVisible(True)
+                sec.findChild(QToolButton).setChecked(True)
+                sec.findChild(QToolButton).setArrowType(Qt.DownArrow)
+        iv.addStretch(1)
+        inner.setLayout(iv)
+        scroll.setWidget(inner)
+        lay.addWidget(scroll, 1)
+
+        dlg.exec()
+
+    @staticmethod
+    def _load_release_notes() -> list[tuple[str, str, str]]:
+        """解析 CHANGELOG.md → [(version, date, text), ...]。
+
+        打包版：sys._MEIPASS / _internal 下；源码版：仓库根目录。
+        解析失败返回 []（对话框显示占位文案）。
+        """
+        import os
+        import re as _re
+        candidates = []
+        base = getattr(sys, '_MEIPASS', None)
+        if base:
+            candidates.append(os.path.join(base, 'CHANGELOG.md'))
+        # src/serial_debug/ui/qt_app.py → 上 4 级为仓库根
+        here = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__)))))
+        candidates.append(os.path.join(here, 'CHANGELOG.md'))
+        text = None
+        for c in candidates:
+            try:
+                with open(c, encoding='utf-8') as f:
+                    text = f.read()
+                break
+            except OSError:
+                continue
+        if not text:
+            return []
+        # 按 "## [x.y.z] — date" 分段（Keep a Changelog 格式）
+        pat = _re.compile(r'^## \[([0-9][0-9.]*)\]\s*[—-]+\s*(\S+)',
+                          _re.M)
+        matches = list(pat.finditer(text))
+        out = []
+        for i, m in enumerate(matches):
+            ver, date = m.group(1), m.group(2)
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+            body = text[m.end():end].strip()
+            out.append((ver, date, body))
+        return out
 
     # ---- 配置持久化 ---------------------------------------------------
     def _save_cfg_debounced(self):

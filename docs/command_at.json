@@ -3,180 +3,238 @@
     "cmd": "AT+ELOG=0%",
     "desc": "关闭周期日志",
     "seq": 0,
-    "period_ms": 10
+    "period_ms": 10,
+    "loop_count": 1
   },
   {
     "cmd": "AT+ELOG=1%",
     "desc": "开启周期日志",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EEXFAC%",
     "desc": "ECU退出工厂模式",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EMOTORRPM=1,450,1%",
     "desc": "ECU速度模式控制点击",
     "seq": 0,
-    "period_ms": 5000
+    "period_ms": 5000,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EMOTORREAD=6%",
     "desc": "ECU读取电机转速",
     "seq": 0,
-    "period_ms": 20
+    "period_ms": 20,
+    "loop_count": 1
   },
   {
-    "cmd": "AT+EMOTORRPM=6,3000,1%",
+    "cmd": "AT+EMOTORRPM=7,3000,1%",
     "desc": "速度环设置单电机轮速",
     "seq": 0,
-    "period_ms": 2000
+    "period_ms": 2000,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EMOTORDIRECT=0,0,0,1,2000,0,1000%",
     "desc": "ECU控制整机速度",
     "seq": 0,
-    "period_ms": 100
+    "period_ms": 100,
+    "loop_count": 1
   },
   {
-    "cmd": "AT+VFAC=1,1%",
+    "cmd": "AT+VFAC=3,1%",
     "desc": "VCU进入工厂模式",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+VENCCALIB=3,1%",
     "desc": "VCU舵轮自动标定",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
-    "cmd": "AT+VRESET=1,1%",
+    "cmd": "AT+VRESET=3,1%",
     "desc": "VCU重启",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EHALL?%",
     "desc": "读取霍尔状态",
     "seq": 1,
-    "period_ms": 5
+    "period_ms": 5,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EPHYKEY?%",
     "desc": "读取物理钥匙状态",
     "seq": 0,
-    "period_ms": 10
+    "period_ms": 10,
+    "loop_count": 1
   },
   {
     "cmd": "AT+ERESET%",
     "desc": "ECU重启",
     "seq": 2,
-    "period_ms": 200
+    "period_ms": 200,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EDIS=1,1,1,1,7,7%",
     "desc": "ECU指示灯控制",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+ESUBGCFG=s915%",
     "desc": "设置Sub1G频段为915",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+VMPARALIST=1%",
     "desc": "查询VCU已经注册的所有电机ID",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+VMPARA=1,A,264,B,264%",
     "desc": "写入A/B电机ID",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+VMPARA=1,?%",
     "desc": "查询当前ID",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EIMUSTATE=1%",
     "desc": "读取IMU状态",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+ESIGN?%",
     "desc": "读取工厂信息",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EBAT?%",
     "desc": "读取电池状态",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+ECPUID?%",
     "desc": "读取CPUID",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EPWRDOWN=1%",
     "desc": "进入冬储模式",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EMOTORRPM=6,3000,1%",
     "desc": "",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EMOTORREAD=6%",
     "desc": "",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EBDCMOTORPOS=1,500,0,100,0%",
     "desc": "控制外展电机",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
-    "cmd": "AT+EBDCMOTORSETOFFSET=1,4,0%",
+    "cmd": "AT+EBDCLIFTCALIB=4,1%",
     "desc": "",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
     "cmd": "AT+EENFAC%",
     "desc": "",
     "seq": 1,
-    "period_ms": 100
+    "period_ms": 100,
+    "loop_count": 1
   },
   {
-    "cmd": "",
+    "cmd": "AT+EBDCLIFTDIRECT=3,70,0,4000,0,0,0%",
     "desc": "",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
   },
   {
-    "cmd": "",
+    "cmd": "AT+EBDCMOTORLIFTCURRENT?%",
     "desc": "",
     "seq": 0,
-    "period_ms": 0
+    "period_ms": 0,
+    "loop_count": 1
+  },
+  {
+    "cmd": "AT+EBDCLIFTCTRL=1,35,0%",
+    "desc": "",
+    "seq": 0,
+    "period_ms": 0,
+    "loop_count": 1
+  },
+  {
+    "cmd": "AT+VMPARA=3,?%",
+    "desc": "",
+    "seq": 0,
+    "period_ms": 0,
+    "loop_count": 1
+  },
+  {
+    "cmd": "AT+VMPARALIST=3%",
+    "desc": "",
+    "seq": 0,
+    "period_ms": 0,
+    "loop_count": 1
+  },
+  {
+    "cmd": "AT+VMPARA=3,B,515%",
+    "desc": "",
+    "seq": 0,
+    "period_ms": 0,
+    "loop_count": 1
   }
 ]
