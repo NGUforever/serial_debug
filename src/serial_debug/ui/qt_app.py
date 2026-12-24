@@ -1208,14 +1208,56 @@ class QtSerialDebugApp:
         """
         from PySide6.QtCore import QTimer
         # 记住上次检测到的系统深浅，避免无变化时重复 apply
-        try:
-            self._last_system_kind = themes.detect_system_theme()
-        except Exception:
-            self._last_system_kind = None
+        self._last_system_kind = self._detect_system_kind()
         self._theme_watch_timer = QTimer(self._win)
         self._theme_watch_timer.setInterval(5000)
         self._theme_watch_timer.timeout.connect(self._check_theme_changed)
         self._theme_watch_timer.start()
+        # Qt 原生深浅变化信号（v1.4.1）：桌面切深浅时 styleHints 发
+        # colorSchemeChanged，无需等 5 秒轮询。offscreen 等平台给 Unknown
+        # 时不连接（信号不触发也无害，轮询兜底）。
+        try:
+            from PySide6.QtCore import Qt as _Qt
+            sh = self._app.styleHints()
+            if sh.colorScheme() != _Qt.ColorScheme.Unknown:
+                sh.colorSchemeChanged.connect(self._on_scheme_changed)
+        except Exception:
+            pass
+
+    def _detect_system_kind(self) -> str | None:
+        """检测系统深浅：优先 Qt styleHints（桌面原生，v1.4.1），失败回退
+        gsettings（themes.detect_system_theme）。都失败返回 None。"""
+        try:
+            from PySide6.QtCore import Qt as _Qt
+            scheme = self._app.styleHints().colorScheme()
+            if scheme == _Qt.ColorScheme.Dark:
+                return 'dark'
+            if scheme == _Qt.ColorScheme.Light:
+                return 'light'
+        except Exception:
+            pass
+        try:
+            return themes.detect_system_theme()
+        except Exception:
+            return None
+
+    def _on_scheme_changed(self, scheme):
+        """styleHints.colorSchemeChanged 回调：实时跟随系统深浅（auto 模式）。"""
+        try:
+            cfg_pref = self.theme_pref
+            if cfg_pref != 'auto':
+                return
+            kind = 'dark' if scheme.name == 'Dark' else (
+                'light' if scheme.name == 'Light' else None)
+            if kind is None or kind == self._last_system_kind:
+                return
+            self._last_system_kind = kind
+            new_theme = themes.load_specific(kind)
+            if new_theme != self.theme_name:
+                self._apply_theme(new_theme, pref='auto')
+        except Exception as e:
+            from serial_debug.infra.error_log import log_exc
+            log_exc('warning', 'qt_app: _on_scheme_changed failed', e)
 
     def _check_theme_changed(self):
         """检查 config 主题 + 系统深浅变化，必要时 apply。
@@ -1241,11 +1283,7 @@ class QtSerialDebugApp:
                 return
             # 2) 跟随系统模式：系统深浅变化时重新 resolve+apply
             if pref == 'auto':
-                try:
-                    sys_kind = themes.detect_system_theme()
-                except Exception as e:
-                    log_exc('debug', 'qt_app: detect_system_theme failed', e)
-                    sys_kind = None
+                sys_kind = self._detect_system_kind()
                 if sys_kind is not None and sys_kind != self._last_system_kind:
                     self._last_system_kind = sys_kind
                     new_theme = themes.resolve('auto')

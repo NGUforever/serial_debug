@@ -114,6 +114,14 @@ def _convert(colors: dict, ui_kind: str) -> dict | None:
     t.setdefault('status_err', '#c0392b')
     t.setdefault('status_ok', '#27ae60')
     t.setdefault('status_wait', '#f39c12')
+    # 日志区/时间戳等语义色（test_all_themes_keys_complete 要求全键）：
+    # VSCode 无对应 workbench 键，用编辑器色合理回退
+    t.setdefault('cursor', t.get('accent', fg))
+    t.setdefault('ts', t.get('muted', fg))
+    t.setdefault('send', t.get('accent', fg))
+    t.setdefault('resp', fg)
+    t.setdefault('note', t.get('muted', fg))
+    t.setdefault('log', fg)
     t.setdefault('kind', ui_kind)
     t['kind'] = ui_kind
     return t

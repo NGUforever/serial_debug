@@ -62,7 +62,15 @@ def main():
                 pass
             sys.exit(1)
     if os.environ.get('SERIAL_DEBUG_LOG_VIEWER') == '1':
-        # 独立日志查看器子进程（Qt 主程序的工具菜单启动）
+        # 独立日志查看器子进程（Qt 主程序的工具菜单启动）。
+        # 先注册 VSCode 主题：config 的 theme_specific_* 可能存了
+        # "vscode:" 前缀主题名，不注册会被 load_specific 校验拒绝回退。
+        try:
+            from serial_debug.infra import themes as _themes
+            from serial_debug.ui import vscode_themes
+            vscode_themes.register_vscode_themes(_themes)
+        except Exception:
+            pass
         return _run_log_viewer_only([])
     # 默认：Qt 主程序（EDS 集成窗口）
     args = sys.argv[1:]
