@@ -77,6 +77,14 @@ def main():
             pass
         return _run_log_viewer_only(files)
     # 默认：仅启动串口调试助手。
+    # 注册 VSCode 主题：theme_specific_* 可能存了 "vscode:" 前缀主题名，
+    # 不注册会被 load_specific 校验拒绝而回退内置主题。
+    try:
+        from serial_debug.infra import themes as _themes
+        from serial_debug.ui import vscode_themes
+        vscode_themes.register_vscode_themes(_themes)
+    except Exception:
+        pass
     from serial_debug.ui.qt_app import QtSerialDebugApp
     sys.exit(QtSerialDebugApp().run())
 
