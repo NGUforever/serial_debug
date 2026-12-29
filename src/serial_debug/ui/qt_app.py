@@ -339,14 +339,22 @@ class QtSerialDebugApp:
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
 
-        # 组3：主题切换（工具栏按钮：在当前深浅的两个默认主题间切换；
-        # 完整选择见视图菜单「主题」子菜单）
+        # 组3：主题切换按钮。跟随系统模式下：只预览切换到另一深浅的默认
+        # 主题（不固化模式——之前这里把 pref 写死成 light/dark，是"跟随
+        # 系统失效"的第三个入口）；固定模式下维持原深浅切换语义。
         def _toggle_theme():
             cur_kind = themes.THEME_KIND.get(self.theme_name, 'dark')
             new_kind = 'light' if cur_kind == 'dark' else 'dark'
             new_theme = themes.load_specific(new_kind)
-            self._apply_theme(new_theme, pref=new_kind)
+            if self.theme_pref == 'auto':
+                # auto：仅预览 + 更新对应深浅默认映射，模式保持跟随系统
+                themes.save_specific(new_kind, new_theme)
+                self._apply_theme(new_theme, pref='auto')
+            else:
+                self._apply_theme(new_theme, pref=new_kind)
         btn_theme = QPushButton('切换主题')
+        btn_theme.setToolTip(
+            '在深色/浅色主题间切换\n（跟随系统模式下仅预览，系统切换仍生效）')
         try:
             from PySide6.QtWidgets import QStyle
             btn_theme.setIcon(win.style().standardIcon(
