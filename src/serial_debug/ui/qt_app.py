@@ -1224,21 +1224,29 @@ class QtSerialDebugApp:
             pass
 
     def _detect_system_kind(self) -> str | None:
-        """检测系统深浅：优先 Qt styleHints（桌面原生，v1.4.1），失败回退
-        gsettings（themes.detect_system_theme）。都失败返回 None。"""
+        """检测系统深浅：Qt styleHints 与 gsettings 交叉验证。
+
+        Qt colorScheme 在部分平台（X11 未接 portal 等）拿不到真实值时会
+        默认返回 Light，不能单独采信：与 gsettings 不一致时以 gsettings
+        （GNOME 真源）为准；一致时直接返回。gsettings 失败才单独信 Qt。
+        """
+        qt_kind = None
         try:
             from PySide6.QtCore import Qt as _Qt
             scheme = self._app.styleHints().colorScheme()
             if scheme == _Qt.ColorScheme.Dark:
-                return 'dark'
-            if scheme == _Qt.ColorScheme.Light:
-                return 'light'
+                qt_kind = 'dark'
+            elif scheme == _Qt.ColorScheme.Light:
+                qt_kind = 'light'
         except Exception:
             pass
         try:
-            return themes.detect_system_theme()
+            gs_kind = themes.detect_system_theme()
         except Exception:
-            return None
+            gs_kind = None
+        if qt_kind is not None and gs_kind is not None:
+            return qt_kind if qt_kind == gs_kind else gs_kind
+        return qt_kind or gs_kind
 
     def _on_scheme_changed(self, scheme):
         """styleHints.colorSchemeChanged 回调：实时跟随系统深浅（auto 模式）。"""
