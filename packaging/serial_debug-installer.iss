@@ -17,7 +17,7 @@
 ;     合并为集成工具，原"日志查看器"独立快捷方式移除——
 ;     文件关联打开后自动落在集成窗口的"日志查看器"Tab）
 ;   - 自动注册 PATH，命令行 serial_debug 可用
-;   - 文件管理器右键 .log/.txt → 打开方式 → EDS（自动进日志查看器 Tab）
+;   - 文件管理器右键 .log/.txt → 打开方式 → EDS 日志查看器（独立窗口）
 ;   - 控制面板可卸载
 ;
 ; 版本对齐：AppVersion 必须与 pyproject.toml [project].version 一致（当前 1.3.0）
@@ -55,7 +55,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加选项:"; Flags: checkedonce
-Name: "associate"; Description: "关联 .log/.txt 文件到 EDS（打开后自动进日志查看器 Tab）"; GroupDescription: "附加选项:"; Flags: checkedonce
+Name: "associate"; Description: "关联 .log/.txt 文件到 EDS 日志查看器（独立窗口）"; GroupDescription: "附加选项:"; Flags: checkedonce
 
 [Files]
 ; 整个 dist\serial_debug 目录（iss 在 packaging/ 下，相对路径回到仓库根）
@@ -81,7 +81,7 @@ Root: HKCU; Subkey: "Software\Classes\.log"; ValueType: string; ValueName: ""; V
 Root: HKCU; Subkey: "Software\Classes\.txt\OpenWithList\eds"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletekey; Tasks: associate
 Root: HKCU; Subkey: "Software\Classes\eds logfile"; ValueType: string; ValueName: ""; ValueData: "日志文件 (EDS)"; Flags: uninsdeletekey; Tasks: associate
 Root: HKCU; Subkey: "Software\Classes\eds logfile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\_internal\serial_debug\resources\assets\icon_eds.ico"; Flags: uninsdeletekey; Tasks: associate
-Root: HKCU; Subkey: "Software\Classes\eds logfile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\serial_debug.exe"" --view ""%1"""; Flags: uninsdeletekey; Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\eds logfile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\serial_debug.exe"" --log-view ""%1"""; Flags: uninsdeletekey; Tasks: associate
 ; 旧版 ProgId 清理（v1.2.x 升级安装）
 Root: HKCU; Subkey: "Software\Classes\serial_debug_log"; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\.log"; ValueType: string; ValueName: "eds_backup"; ValueData: ""; Flags: dontcreatekey

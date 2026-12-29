@@ -40,7 +40,7 @@ if [ "$ACTION" = "uninstall" ]; then
     echo "==> 卸载 EDS..."
     rm -rf "$INSTALL_DIR"
     rm -f "$BIN_DIR/eds" "$BIN_DIR/serial_debug" "$BIN_DIR/serial_debug_log"
-    rm -f "$APP_DIR/eds.desktop" "$APP_DIR/serial_debug.desktop" "$APP_DIR/serial_debug_log.desktop"
+    rm -f "$APP_DIR/eds.desktop" "$APP_DIR/eds-log-viewer.desktop" "$APP_DIR/serial_debug.desktop" "$APP_DIR/serial_debug_log.desktop"
     # 删除 EDS 图标 + 旧版两类图标（调试助手/日志查看器，升级清理）
     rm -rf "$ICON_DIR/256x256/apps/eds.png" \
            "$ICON_DIR/scalable/apps/eds.svg" \
@@ -155,28 +155,41 @@ rm -f "$ICON_DIR/256x256/apps/serial_debug.png" \
       "$ICON_DIR/128x128/apps/serial_debug_log.png" \
       "$ICON_DIR/scalable/apps/serial_debug_log.svg"
 
-# 3. 注册 .desktop 文件（EDS 单一入口，含 txt/log 文件关联）
+# 3. 注册应用菜单和日志文件关联。
 echo "==> 注册到应用菜单..."
 mkdir -p "$APP_DIR"
 
-# StartupNotify=false：历史 tkinter 不实现 _NET_STARTUP_ID，true 会让 GNOME
-# 超时判定启动失败。保留 false 避免回归。
-# StartupWMClass=eds 与 app.setApplicationName('eds') 对齐，
-# GNOME dock / 文件管理器都匹配到本 desktop file。
-# %F：接收文件参数（eds --view f.log），启动后自动切到日志查看器 Tab。
+# 主入口始终启动串口调试助手；日志文件由单独的 Viewer desktop 项处理。
 cat > "$APP_DIR/eds.desktop" << EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
 Name=EDS
 GenericName=Embedded Develop Software
-Comment=嵌入式开发集成工具：串口调试 / AT 命令 / 日志查看 / 数据曲线
-Comment[zh_CN]=嵌入式开发集成工具：串口调试 / AT 命令 / 日志查看 / 数据曲线
-Exec=$BIN_DIR/eds %F
+Comment=嵌入式开发集成工具：串口调试 / AT 命令 / 数据曲线
+Comment[zh_CN]=嵌入式开发集成工具：串口调试 / AT 命令 / 数据曲线
+Exec=$BIN_DIR/eds
 Icon=eds
 Terminal=false
 Categories=Development;Utility;
-Keywords=serial;uart;AT;debug;log;viewer;eds;ch343;
+Keywords=serial;uart;AT;debug;eds;ch343;
+StartupNotify=false
+StartupWMClass=eds
+EOF
+
+cat > "$APP_DIR/eds-log-viewer.desktop" << EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=EDS 日志查看器
+GenericName=EDS Log Viewer
+Comment=使用 EDS 查看、筛选和监视日志文件
+Comment[zh_CN]=使用 EDS 查看、筛选和监视日志文件
+Exec=$BIN_DIR/eds --log-view %F
+Icon=eds
+Terminal=false
+Categories=Development;Utility;
+Keywords=log;viewer;filter;monitor;eds;
 StartupNotify=false
 StartupWMClass=eds
 MimeType=text/plain;text/x-log;text/x-readme;application/octet-stream;text/*;
@@ -186,8 +199,12 @@ EOF
 rm -f "$APP_DIR/serial_debug.desktop" "$APP_DIR/serial_debug_log.desktop"
 
 update-desktop-database "$APP_DIR" 2>/dev/null || true
-# MimeType 改动后刷新 mime-database（部分文件管理器如 Nautilus 需要）
 update-mime-database "$HOME/.local/share/mime" 2>/dev/null || true
+# 仅把日志 MIME 默认交给日志查看器，不劫持普通 .txt 的默认编辑器。
+if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default eds-log-viewer.desktop text/x-log 2>/dev/null || true
+    xdg-mime default eds-log-viewer.desktop text/x-readme 2>/dev/null || true
+fi
 
 # 4. 可选：桌面快捷方式
 if [ $MAKE_DESKTOP -eq 1 ]; then

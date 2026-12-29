@@ -2,4 +2,4 @@
 
 包入口：python -m serial_debug
 """
-__version__ = '1.4.0'
+__version__ = '1.5.0'

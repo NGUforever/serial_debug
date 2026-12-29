@@ -105,9 +105,8 @@ class QtSerialDebugApp:
 
     def __init__(self, theme_name: str = 'auto',
                  open_files: list[str] | None = None):
-        # open_files：命令行/文件关联传入的日志文件路径，
-        # _create() 完成后加载到嵌入的日志查看器 Tab 并自动切换过去
-        # （v1.3.0 EDS 集成入口，`eds --view f1.log f2.txt`）。
+        # 日志文件由独立日志查看器入口（--log-view）处理；保留该字段仅为
+        # 旧调用兼容，主窗口不会再嵌入日志查看器。
         self._pending_open_files = list(open_files or [])
         # theme_name 参数可以是模式（auto/light/dark）或具体主题名。
         # 启动时读 config 的 theme_pref，解析为具体主题名存 self.theme_name。
@@ -120,9 +119,8 @@ class QtSerialDebugApp:
             self.theme_name = themes.resolve(self.theme_pref)
         self._app = None
         self._win = None
-        # 日志查看器集成模式（v1.3.0）：默认值在 __init__ 给出，
-        # _create() 里按 config 实际构建；测试 fixture 跳过 _create() 时也安全
-        self._log_embedded: bool = bool(config.load().get('log_embedded', True))
+        # EDS 主窗口只承载串口调试；日志查看器始终独立启动。
+        self._log_embedded = False
         self._central_tabs = None
         self._log_viewer_win = None
         # 配置
@@ -157,6 +155,7 @@ class QtSerialDebugApp:
         self._log_edit = None        # QPlainTextEdit
         self._cmd_edit = None        # QLineEdit
         self._port_combo = None
+        self._refresh_ports_btn = None
         self._baud_combo = None
         self._status_lbl = None
         self._status_dot = None      # QLabel 显示圆点
@@ -276,6 +275,19 @@ class QtSerialDebugApp:
         if cur_port:
             self._port_combo.setCurrentText(cur_port)
         tb.addWidget(self._port_combo)
+        # 高频动作放在端口选择旁：插拔设备后可直接刷新，无需进菜单。
+        self._refresh_ports_btn = QPushButton()
+        self._refresh_ports_btn.setObjectName('refreshPortsButton')
+        self._refresh_ports_btn.setToolTip('刷新端口列表')
+        self._refresh_ports_btn.setAccessibleName('刷新端口列表')
+        try:
+            from PySide6.QtWidgets import QStyle
+            self._refresh_ports_btn.setIcon(win.style().standardIcon(
+                QStyle.SP_BrowserReload))
+        except Exception:
+            self._refresh_ports_btn.setText('刷新')
+        self._refresh_ports_btn.clicked.connect(self._refresh_ports)
+        tb.addWidget(self._refresh_ports_btn)
 
         tb.addWidget(QLabel('波特率'))
         self._baud_combo = QComboBox()
@@ -484,34 +496,12 @@ class QtSerialDebugApp:
         self._main_splitter.setChildrenCollapsible(False)
         self._main_splitter.addWidget(left)
 
-        # 集成模式：日志查看器作为 Tab 嵌入主窗口（v1.3.0）。
-        # QTabWidget 两个页：串口调试（原 splitter）+ 日志查看器（整窗嵌入）。
-        # QMainWindow 本身是 QWidget，嵌入后其菜单/工具栏/状态栏/全部功能保留。
-        # 独立窗口模式仍可用（_open_log_viewer detached 子进程）。
-        self._log_embedded = bool(self.cfg.get('log_embedded', True))
-        from PySide6.QtWidgets import QTabWidget
-        if self._log_embedded:
-            try:
-                from serial_debug.ui.qt_log_viewer_window import QtLogViewerWindow
-                tabs = QTabWidget()
-                tabs.setDocumentMode(True)
-                tabs.addTab(self._main_splitter, '串口调试')
-                lv = QtLogViewerWindow(theme_name=self.theme_name)
-                self._log_viewer_win = lv
-                tabs.addTab(lv, '日志查看器')
-                self._central_tabs = tabs
-                win.setCentralWidget(tabs)
-                # 筛选/搜索 DockWidget 转挂主窗口（非顶层 QMainWindow 不渲染
-                # dock，见 _rehost_log_docks 注释），保证嵌入后筛选功能可用
-                self._rehost_log_docks(win)
-            except Exception as e:
-                sys.stderr.write(f'日志查看器嵌入失败，退回独立模式: {e}\n')
-                self._log_embedded = False
-                self._central_tabs = None
-                self._log_viewer_win = None
-                win.setCentralWidget(self._main_splitter)
-        else:
-            win.setCentralWidget(self._main_splitter)
+        # EDS 默认且唯一的中央工作区是串口调试助手。日志查看器通过工具菜单
+        # 或文件关联独立打开，避免两个完整应用窗口嵌套在同一个主窗口内。
+        self._log_embedded = False
+        self._central_tabs = None
+        self._log_viewer_win = None
+        win.setCentralWidget(self._main_splitter)
 
         # 按配置恢复 AT 面板模式
         self._apply_at_mode(self._at_mode)
@@ -624,19 +614,6 @@ class QtSerialDebugApp:
         self._act_at_hidden.setCheckable(True)
         self._act_at_hidden.triggered.connect(lambda: self._apply_at_mode('hidden'))
         m_view.addMenu(at_mode_menu)
-        # 日志查看器显示模式（布局语义：集成 Tab / 独立窗口）
-        log_mode_menu = QMenu('日志查看器', win)
-        self._act_log_embedded = log_mode_menu.addAction('集成 Tab')
-        self._act_log_embedded.setCheckable(True)
-        self._act_log_embedded.triggered.connect(
-            lambda: self._apply_log_mode('embedded'))
-        self._act_log_detached = log_mode_menu.addAction('独立窗口')
-        self._act_log_detached.setCheckable(True)
-        self._act_log_detached.triggered.connect(
-            lambda: self._apply_log_mode('detached'))
-        m_view.addMenu(log_mode_menu)
-        m_view.addSeparator()
-        m_view.addSeparator()
         # 工具栏显隐
         self._act_toolbar = QAction('工具栏', win)
         self._act_toolbar.setCheckable(True)
@@ -750,14 +727,28 @@ class QtSerialDebugApp:
         self._update_status()
 
     def _refresh_ports(self):
+        """重新枚举端口，同时保留用户手输的非标准路径。"""
         if self._port_combo is None:
             return
-        cur = self._port_combo.currentText()
+        cur = self._port_combo.currentText().strip()
+        ports = SerialBackend.list_ports()
+        block_signals = getattr(self._port_combo, 'blockSignals', None)
+        if block_signals is not None:
+            block_signals(True)
         self._port_combo.clear()
-        for p in SerialBackend.list_ports():
-            self._port_combo.addItem(p)
+        for port in ports:
+            self._port_combo.addItem(port)
         if cur:
             self._port_combo.setCurrentText(cur)
+        if block_signals is not None:
+            block_signals(False)
+        if self._status_lbl is not None:
+            if cur and cur not in ports:
+                self._status_lbl.setText(f'未检测到 {cur}（可手动连接）')
+            elif ports:
+                self._status_lbl.setText(f'检测到 {len(ports)} 个串口')
+            else:
+                self._status_lbl.setText('未检测到串口')
 
     def _toggle_toolbar(self, checked):
         if self._toolbar is not None:
@@ -1193,12 +1184,20 @@ class QtSerialDebugApp:
                 self._log_viewer_win.apply_theme(theme_name)
             except Exception:
                 pass
+        # AT 面板含独立对话框和嵌入面板；显式重抛光，避免局部控件保留旧色。
+        for panel in (self._at_panel_qt,
+                      getattr(self._at_window_qt, 'panel', None)):
+            if panel is not None:
+                try:
+                    panel.apply_theme(theme_name)
+                except Exception:
+                    pass
         self._save_cfg_debounced()
         # 同步菜单勾选
         self._sync_theme_menu()
 
     def _start_theme_watch(self):
-        """启动 5 秒轮询：检测 config 主题变化 + 跟随系统深浅变化。
+        """启动 1 秒轮询：检测 config 主题变化 + 跟随系统深浅变化。
 
         - config 变化：跨进程联动（子进程也会读 config 跟随，但主程序自身
           需主动检测，因为主程序不收外部信号）
@@ -1210,11 +1209,11 @@ class QtSerialDebugApp:
         # 记住上次检测到的系统深浅，避免无变化时重复 apply
         self._last_system_kind = self._detect_system_kind()
         self._theme_watch_timer = QTimer(self._win)
-        self._theme_watch_timer.setInterval(5000)
+        self._theme_watch_timer.setInterval(1000)
         self._theme_watch_timer.timeout.connect(self._check_theme_changed)
         self._theme_watch_timer.start()
         # Qt 原生深浅变化信号（v1.4.1）：桌面切深浅时 styleHints 发
-        # colorSchemeChanged，无需等 5 秒轮询。offscreen 等平台给 Unknown
+        # colorSchemeChanged，无需等 1 秒轮询。offscreen 等平台给 Unknown
         # 时不连接（信号不触发也无害，轮询兜底）。
         try:
             from PySide6.QtCore import Qt as _Qt
@@ -1726,43 +1725,7 @@ class QtSerialDebugApp:
                 QMessageBox.critical(self._win, '打开文件失败', str(e))
 
     def _open_log_viewer(self):
-        """打开日志查看器：集成模式下切 Tab，独立模式子进程启动（单实例）。
-
-        用 QLocalSocket 检查是否已有日志查看器实例在运行：
-          - 已有实例：发送 IPC 消息激活已有实例（不启动新进程）
-          - 无实例：subprocess.Popen 启动新进程
-
-        用 sys.executable + 环境变量 SERIAL_DEBUG_LOG_VIEWER=1 走 main()
-        里的 _run_log_viewer_only([]) 路径，子进程内启动 QtLogViewerWindow
-        （PySide6 + QPlainTextEdit + QTabWidget），与主程序 Qt 路径一致。
-
-        命令构造按 sys.frozen 区分（同 _open_qt_monitor）：
-          - 打包版（PyInstaller，sys.frozen=True）：sys.executable 是二进制
-            自身，启动它会跑 main()，读环境变量走对应路径，不能再加 -m
-            （bootloader 不识别 -m）。
-          - 源码版（sys.frozen=False）：sys.executable 是解释器，必须加
-            -m serial_debug 才会跑 main()，否则裸解释器瞬间退出子窗口打不开。
-        """
-        # 先检查是否已有实例在运行
-        # 集成模式：日志查看器已嵌入主窗口 Tab，直接切换，不启动子进程
-        if self._log_embedded and self._switch_to_log_tab():
-            return
-        try:
-            from PySide6.QtNetwork import QLocalSocket
-            _IPC_NAME = 'serial_debug_log_single_instance'
-            sock = QLocalSocket()
-            sock.connectToServer(_IPC_NAME)
-            if sock.waitForConnected(300):
-                # 已有实例：发送空消息激活窗口，不启动新进程
-                sock.write(b'\n')
-                sock.flush()
-                sock.waitForBytesWritten(1000)
-                sock.disconnectFromServer()
-                return
-            sock.close()
-        except Exception:
-            pass  # IPC 检查失败时降级为启动新进程（兼容无 QtNetwork 环境）
-        # 无已有实例：启动新进程
+        """在独立进程打开日志查看器（允许同时打开多个窗口）。"""
         import subprocess
         env = dict(os.environ)
         env['SERIAL_DEBUG_LOG_VIEWER'] = '1'

@@ -73,6 +73,8 @@ DEFAULTS = {
     'motor_monitor_mode': 'detached',   # detached / embedded / hidden
     'bms_monitor_mode': 'detached',
     'imu_monitor_mode': 'detached',
+    # EDS 默认只启动串口调试助手；日志查看器由工具菜单或文件关联独立打开。
+    'log_embedded': False,
     'log_view_last_dir': '',            # 日志查看窗口上次打开目录
     # 监视窗口视图状态（所有 motor/bms/imu 共用，下次打开恢复）
     'monitor_view_toolbar': True,       # 工具栏显隐

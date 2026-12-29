@@ -98,38 +98,58 @@ def build_qss(theme_name: str) -> str:
         margin: 4px 8px;
     }}
 
-    /* 工具栏（顶栏） */
+    /* 工具栏（顶栏）：使用主题色的轻量悬浮面板，避免基础方框感。 */
     QToolBar {{
         background-color: {panel_bg};
         border: none;
         border-bottom: 1px solid {border};
-        spacing: 4px;
-        padding: 4px 6px;
+        spacing: 6px;
+        padding: 6px 10px;
         font-family: '{QT_FONT_FAMILY}';
         font-size: {QT_FONT_SIZE}pt;
     }}
     QToolBar QLabel {{
         background: transparent;
         color: {muted};
-        padding: 0 4px 0 8px;
+        padding: 0 2px 0 6px;
     }}
     QToolBar::separator {{
         width: 1px;
-        height: 20px;
+        height: 22px;
         background-color: {border};
-        margin: 0 6px;
+        margin: 0 8px;
     }}
-    QToolBar QToolButton {{
-        background: transparent;
-        border: none;
-        padding: 4px 8px;
-        border-radius: 4px;
+    QToolBar QPushButton, QToolBar QToolButton {{
+        background-color: transparent;
+        color: {fg};
+        border: 1px solid transparent;
+        padding: 5px 9px;
+        border-radius: 7px;
+        min-height: 22px;
     }}
-    QToolBar QToolButton:hover {{
+    QToolBar QPushButton:hover, QToolBar QToolButton:hover {{
         background-color: {btn_hover};
+        border-color: {border};
     }}
-    QToolBar QToolButton:pressed {{
+    QToolBar QPushButton:pressed, QToolBar QToolButton:pressed {{
         background-color: {btn_active};
+    }}
+    QToolBar QPushButton[primary="true"] {{
+        background-color: {btn_primary};
+        color: #ffffff;
+        border-color: {btn_primary};
+        padding-left: 13px;
+        padding-right: 13px;
+    }}
+    QToolBar QPushButton[primary="true"]:hover {{
+        background-color: {btn_primary_hover};
+        border-color: {btn_primary_hover};
+    }}
+    QToolBar QPushButton#refreshPortsButton {{
+        min-width: 28px;
+        max-width: 28px;
+        padding: 4px;
+        border-radius: 14px;
     }}
 
     /* 按钮（普通） */

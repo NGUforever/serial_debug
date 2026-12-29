@@ -2656,7 +2656,7 @@ class QtMonitorWindow:
         return win
 
     def _start_theme_watch(self):
-        """启动 5 秒轮询：检查 config 主题是否与本进程不一致，是则应用。
+        """启动 1 秒轮询：检查 config 主题是否与本进程不一致，是则应用。
 
         跨进程联动：主程序切主题写 config，子进程此处发现变化并跟随。
         跟随系统实时跟随：pref='auto' 时额外检测 detect_system_theme() 变化，
@@ -2670,7 +2670,7 @@ class QtMonitorWindow:
         except Exception:
             self._last_system_kind = None
         self._theme_watch_timer = QTimer(self._win)
-        self._theme_watch_timer.setInterval(5000)
+        self._theme_watch_timer.setInterval(1000)
         self._theme_watch_timer.timeout.connect(self._check_theme_changed)
         self._theme_watch_timer.start()
 

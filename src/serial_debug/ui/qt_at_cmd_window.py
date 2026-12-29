@@ -82,6 +82,15 @@ class AtCmdPanelQt:
         self._rounds_edit = None   # 批量循环次数输入
         self._round_gap_edit = None  # 轮间间隔 ms 输入
 
+    def apply_theme(self, theme_name: str):
+        """显式重抛光 AT 面板，保证独立/嵌入模式均立即刷新全局 QSS。"""
+        if self._widget is None:
+            return
+        style = self._widget.style()
+        style.unpolish(self._widget)
+        style.polish(self._widget)
+        self._widget.update()
+
     # ---- UI 构建 -----------------------------------------------------
     def _build(self, parent=None):
         from PySide6.QtGui import QIntValidator

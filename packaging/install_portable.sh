@@ -99,6 +99,7 @@ if [ "$1" = "--uninstall" ]; then
 
     # 3. 应用菜单入口（校验 Name=EDS）
     _safe_rm_file "$APP_DIR/eds.desktop" "Name=EDS"
+    _safe_rm_file "$APP_DIR/eds-log-viewer.desktop" "Name=EDS 日志查看器"
 
     # 4. 图标（按 eds 命名删，不匹配其他名字）
     rm -f "$ICON_BASE/256x256/apps/eds.png" 2>/dev/null || true
@@ -113,7 +114,7 @@ if [ "$1" = "--uninstall" ]; then
     # 6. 残留自检
     echo "==> 残留自检："
     LEFT=0
-    for f in "$BIN_DIR/eds" "$APP_DIR/eds.desktop" \
+    for f in "$BIN_DIR/eds" "$APP_DIR/eds.desktop" "$APP_DIR/eds-log-viewer.desktop" \
              "$ICON_BASE/256x256/apps/eds.png" "$ICON_BASE/scalable/apps/eds.svg"; do
         [ -e "$f" ] && { echo "    残留：$f"; LEFT=1; }
     done
@@ -186,12 +187,27 @@ Type=Application
 Version=1.0
 Name=EDS
 GenericName=Embedded Develop Software
-Comment=嵌入式开发集成工具：串口调试 / AT 命令 / 日志查看 / 数据曲线
-Exec=$BIN_DIR/eds %F
+Comment=嵌入式开发集成工具：串口调试 / AT 命令 / 数据曲线
+Exec=$BIN_DIR/eds
 Icon=eds
 Terminal=false
 Categories=Development;Utility;
-Keywords=serial;uart;AT;debug;log;viewer;eds;ch343;
+Keywords=serial;uart;AT;debug;eds;ch343;
+StartupNotify=false
+StartupWMClass=eds
+EOF
+cat > "$APP_DIR/eds-log-viewer.desktop" << EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=EDS 日志查看器
+GenericName=EDS Log Viewer
+Comment=使用 EDS 查看、筛选和监视日志文件
+Exec=$BIN_DIR/eds --log-view %F
+Icon=eds
+Terminal=false
+Categories=Development;Utility;
+Keywords=log;viewer;filter;monitor;eds;
 StartupNotify=false
 StartupWMClass=eds
 MimeType=text/plain;text/x-log;text/x-readme;application/octet-stream;text/*;
@@ -202,6 +218,10 @@ command -v update-desktop-database >/dev/null && \
     update-desktop-database "$APP_DIR" 2>/dev/null || true
 command -v update-mime-database >/dev/null && \
     update-mime-database "$HOME/.local/share/mime" 2>/dev/null || true
+if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default eds-log-viewer.desktop text/x-log 2>/dev/null || true
+    xdg-mime default eds-log-viewer.desktop text/x-readme 2>/dev/null || true
+fi
 command -v gtk-update-icon-cache >/dev/null && \
     gtk-update-icon-cache -f -t "$ICON_BASE" 2>/dev/null || true
 

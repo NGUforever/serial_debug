@@ -2,7 +2,7 @@
 
 tkinter 兼容路径已在 v1.1.0 移除，仅保留 Qt（PySide6）入口：
   - 默认：Qt 主程序（qt_app.QtSerialDebugApp）
-  - ``--view F1 [F2 ...]``：只启动 Qt 日志查看器加载给定文件
+  - ``--log-view F1 [F2 ...]``：只启动 Qt 日志查看器加载给定文件（--view 兼容）
   - 环境变量 ``SERIAL_DEBUG_QT_PILOT=1``：Qt 监视窗口独立子进程
   - 环境变量 ``SERIAL_DEBUG_LOG_VIEWER=1``：Qt 日志查看器独立子进程
   - 环境变量 ``SERIAL_DEBUG_QT_MAIN=1``：与默认等价（保留兼容）
@@ -36,7 +36,7 @@ def main():
 
     用法：
       serial_debug                    # 启动 Qt 主程序（默认）
-      serial_debug --view F1 [F2 ...]  # 只启动日志查看器加载给定文件
+      serial_debug --log-view F1 [F2 ...]  # 只启动日志查看器加载给定文件
 
     环境变量：
       SERIAL_DEBUG_QT_PILOT=1        启动 Qt 监视窗口（曲线）
@@ -61,26 +61,22 @@ def main():
             except Exception:
                 pass
             sys.exit(1)
+    args = sys.argv[1:]
     if os.environ.get('SERIAL_DEBUG_LOG_VIEWER') == '1':
-        # 独立日志查看器子进程（Qt 主程序的工具菜单启动）。
-        # 先注册 VSCode 主题：config 的 theme_specific_* 可能存了
-        # "vscode:" 前缀主题名，不注册会被 load_specific 校验拒绝回退。
+        # 工具菜单启动的独立日志查看器；文件由 --log-view 参数传入。
+        args = ['--log-view', *args]
+    if args and args[0] in ('--log-view', '--view'):
+        # 文件关联和日志查看器命令行入口。--view 保留兼容旧快捷方式，
+        # 但语义统一为独立日志窗口，不再把日志查看器嵌进串口主窗口。
+        files = [f for f in args[1:] if not f.startswith('-')]
         try:
             from serial_debug.infra import themes as _themes
             from serial_debug.ui import vscode_themes
             vscode_themes.register_vscode_themes(_themes)
         except Exception:
             pass
-        return _run_log_viewer_only([])
-    # 默认：Qt 主程序（EDS 集成窗口）
-    args = sys.argv[1:]
-    if args and args[0] == '--view':
-        # --view <files>：文件关联入口（EDS 统一品牌）。
-        # v1.3.0 起走集成主窗口：文件传给 QtSerialDebugApp，
-        # 启动后自动切到"日志查看器"Tab 并加载这些文件。
-        files = [f for f in args[1:] if not f.startswith('-')]
-        from serial_debug.ui.qt_app import QtSerialDebugApp
-        sys.exit(QtSerialDebugApp(open_files=files).run())
+        return _run_log_viewer_only(files)
+    # 默认：仅启动串口调试助手。
     from serial_debug.ui.qt_app import QtSerialDebugApp
     sys.exit(QtSerialDebugApp().run())
 

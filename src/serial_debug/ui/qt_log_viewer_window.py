@@ -63,7 +63,7 @@ from serial_debug.ui.qt_monitor_window import _iter_panel_vars
 
 # ---- 常量（与 tkinter 版一致）----------------------------------------
 RESP_RE = re.compile(r'^(OK[%,]|ERROR|\+)')
-RENDER_BATCH = 5000   # 单批插入行数：批内主线程忙 ~几十ms，批间让出事件循环保持响应
+RENDER_BATCH = 1000   # 控制单次 QTextDocument 插入时间，批间让出事件循环
 SEARCH_SCAN_LIMIT = 2_000_000
 GLOBAL_SEARCH_MAX = 500
 SEARCH_SCAN_TIMEOUT_MS = 5000   # 单次搜索墙钟超时
@@ -80,7 +80,7 @@ FILTER_SCAN_TIMEOUT_MS = 800  # 单次筛选扫描超时（墙钟）：超过就
 # 提示"命中 X 行，仅显示前 N 行"，并提供"加载更多"按钮与 locate_line 按需加载窗口。
 # 见 _render_results / _load_more / locate_line。
 FILTER_DISPLAY_MAX = 5000    # 树初始显示行数上限（降低以避免主线程创建过多 QTreeWidgetItem 卡死）
-FILTER_LOAD_MORE_BATCH = 50000  # "加载更多" / locate_line 按需加载时每批行数
+FILTER_LOAD_MORE_BATCH = 1000  # 单次加载更多上限，避免一次构造数万 QTreeWidgetItem 卡 UI
 LIVE_POLL_MS = 500
 LIVE_IDLE_POLL_MS = 2000
 LIVE_IDLE_THRESHOLD = 6
@@ -268,6 +268,51 @@ class _PlaceholderData(QTextBlockUserData):
     pass
 
 
+# ---- 文件加载 worker ---------------------------------------------------
+class _LogLoadWorker(QObject):
+    """后台读取并分类日志文件，避免大文件首次打开阻塞 Qt 主线程。"""
+
+    done = Signal(int, list, list, str, int, str)
+
+    def __init__(self, path: str, epoch: int):
+        super().__init__()
+        self._path = path
+        self._epoch = epoch
+        self._cancelled = False
+
+    @Slot()
+    def run(self):
+        try:
+            lines: list[str] = []
+            tags: list[str] = []
+            partial = ''
+            with open(self._path, encoding='utf-8', errors='replace') as f:
+                for raw in f:
+                    if self._cancelled:
+                        return
+                    lines.append(raw.rstrip('\r\n'))
+                    tags.append(_classify(lines[-1]))
+            # 文本文件迭代器将最后一行（即使无换行）也产出；live 模式将它
+            # 保留为 partial，等后续写完整后再显示，避免半行被重复渲染。
+            if lines:
+                try:
+                    with open(self._path, 'rb') as f:
+                        f.seek(-1, os.SEEK_END)
+                        no_newline = f.read(1) not in (b'\n', b'\r')
+                    if no_newline:
+                        partial = lines.pop()
+                        tags.pop()
+                except OSError:
+                    pass
+            size = os.path.getsize(self._path)
+            self.done.emit(self._epoch, lines, tags, partial, size, '')
+        except Exception as e:
+            self.done.emit(self._epoch, [], [], '', 0, str(e))
+
+    def cancel(self):
+        self._cancelled = True
+
+
 # ---- 单 Tab 视图 -----------------------------------------------------
 class _QtLogViewTab(QWidget):
     """单文件视图：行号区 + QPlainTextEdit + 内嵌搜索条。
@@ -302,12 +347,15 @@ class _QtLogViewTab(QWidget):
         self._live_last_mtime = 0
         self._on_lines_appended = None
         self._on_line_click = on_line_click
+        self._load_epoch = 0
+        self._load_thread: QThread | None = None
+        self._load_worker: _LogLoadWorker | None = None
         # 监视窗口 feed 回调（由父窗口注入）
         self._feed_monitor_cb = None
 
         self._build_widgets()
         self.apply_theme(theme)
-        QTimer.singleShot(50, self._load_file)
+        QTimer.singleShot(50, self._start_load_file)
 
     # ---- UI 构建 ------------------------------------------------------
     def _build_widgets(self):
@@ -423,37 +471,80 @@ class _QtLogViewTab(QWidget):
 
     # ---- 文件加载 -----------------------------------------------------
     def _load_file(self):
+        """同步加载兼容入口（供内部旧调用与单元测试使用）。"""
         try:
-            with open(self._path, encoding='utf-8',
-                       errors='replace') as f:
+            with open(self._path, encoding='utf-8', errors='replace') as f:
                 lines = f.readlines()
         except Exception as e:
             self._info_lbl.setText(f'加载失败：{e}')
             return
-        # 处理末尾不完整行（live 模式可能继续追加）
         if lines and not lines[-1].endswith('\n'):
-            self._live_partial = lines[-1].rstrip('\n')
+            self._live_partial = lines[-1].rstrip('\r\n')
             lines = lines[:-1]
         else:
             self._live_partial = ''
-        self._all_lines = [ln.rstrip('\r\n') for ln in lines]
-        self._line_tags = [_classify(ln) for ln in self._all_lines]
+        self._all_lines = [line.rstrip('\r\n') for line in lines]
+        self._line_tags = [_classify(line) for line in self._all_lines]
         try:
             size = os.path.getsize(self._path)
-        except Exception as e:
-            log_exc('debug', f'{__file__}:_load_file getsize failed path={self._path!r}', e)
+        except OSError:
             size = 0
         self._info_lbl.setText(
-            f'{self._path} | {len(self._all_lines)} 行 | {size/1024:.1f} KB')
-        # 渲染首批
+            f'{self._path} | {len(self._all_lines)} 行 | {size / 1024:.1f} KB')
         self._render_batch(0, RENDER_BATCH)
-        # mtime < 60s 自动开 live
+        try:
+            if time.time() - os.path.getmtime(self._path) < 60:
+                self.set_live_mode(True)
+        except OSError:
+            pass
+
+    def _start_load_file(self):
+        """后台读取文件；主线程只负责状态和首批渲染。"""
+        if self._all_lines or self._live_partial:
+            return
+        self._load_epoch += 1
+        epoch = self._load_epoch
+        if self._load_worker is not None:
+            self._load_worker.cancel()
+        self._info_lbl.setText(f'正在后台加载：{self._path}')
+        worker = _LogLoadWorker(self._path, epoch)
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.done.connect(self._on_file_loaded)
+        worker.done.connect(thread.quit)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        self._load_worker = worker
+        self._load_thread = thread
+        thread.start()
+
+    @Slot(int, list, list, str, int, str)
+    def _on_file_loaded(self, epoch, lines, tags, partial, size, error):
+        if epoch != self._load_epoch:
+            return
+        self._load_worker = None
+        self._load_thread = None
+        if error:
+            self._info_lbl.setText(f'加载失败：{error}')
+            return
+        self._live_partial = partial
+        self._all_lines = lines
+        self._line_tags = tags
+        self._info_lbl.setText(
+            f'{self._path} | {len(self._all_lines)} 行 | {size / 1024:.1f} KB')
+        self._render_batch(0, RENDER_BATCH)
         try:
             mtime = os.path.getmtime(self._path)
             if time.time() - mtime < 60:
                 self.set_live_mode(True)
         except Exception as e:
-            log_exc('debug', f'{__file__}:_load_file getmtime failed path={self._path!r}', e)
+            log_exc('debug', f'{__file__}:_on_file_loaded getmtime failed path={self._path!r}', e)
+
+    def closeEvent(self, event):
+        if self._load_worker is not None:
+            self._load_worker.cancel()
+        super().closeEvent(event)
 
     def _render_batch(self, start, count):
         """批量插入 [start, start+count) 行，末尾插占位符标记未加载部分。"""
@@ -1196,7 +1287,7 @@ class QtLogViewerWindow(QMainWindow):
             self.open_file(path)
 
     def _start_theme_watch(self):
-        """启动 5 秒轮询：主程序切主题写 config，本进程发现变化跟随。
+        """启动 1 秒轮询：主程序切主题写 config，本进程发现变化跟随。
 
         兼任"跟随系统"实时跟随：pref='auto' 时额外检测 detect_system_theme()
         返回值是否与上次不同，系统切深浅即重新 resolve+apply（修复标题栏变
@@ -1209,7 +1300,7 @@ class QtLogViewerWindow(QMainWindow):
         except Exception:
             self._last_system_kind = None
         self._theme_watch_timer = QTimer(self)
-        self._theme_watch_timer.setInterval(5000)
+        self._theme_watch_timer.setInterval(1000)
         self._theme_watch_timer.timeout.connect(self._check_theme_changed)
         self._theme_watch_timer.start()
 
@@ -1818,12 +1909,17 @@ class _FilterWorker(QObject):
     def __init__(self):
         super().__init__()
         self._epoch = 0
+        self._cancel_before = 0
         self._tab = None  # 由主线程 set_tab() 注入，共享引用不拷贝
         self.start_run.connect(self.run, Qt.QueuedConnection)
 
     def set_tab(self, tab):
         """主线程切换文件时调用，注入当前 tab 引用（轻量，不拷贝数据）。"""
         self._tab = tab
+
+    def cancel_before(self, epoch: int):
+        """主线程立即标记旧筛选取消；worker 每 1024 行协作式检查。"""
+        self._cancel_before = max(self._cancel_before, epoch)
 
     @Slot(int, str, int, int, str)
     def run(self, epoch: int, text: str, level_idx: int, result_cap: int,
@@ -1857,13 +1953,16 @@ class _FilterWorker(QObject):
             filtered: list[int] = []
             last_level = level_idx
             for i, ln in enumerate(lines):
-                if (i & 0x3FF) == 0 and time.monotonic() > deadline:
-                    # 超时：返回已扫到的部分 + 警告
-                    self.done.emit(epoch, filtered, total,
-                                   f'筛选超时，已扫 {i}/{total} 行'
-                                   f'（{len(filtered)} 命中）。'
-                                   f'可能正则过慢或行数过多。')
-                    return
+                if (i & 0x3FF) == 0:
+                    if epoch < self._cancel_before:
+                        return
+                    if time.monotonic() > deadline:
+                        # 超时：返回已扫到的部分 + 警告
+                        self.done.emit(epoch, filtered, total,
+                                       f'筛选超时，已扫 {i}/{total} 行'
+                                       f'（{len(filtered)} 命中）。'
+                                       f'可能正则过慢或行数过多。')
+                        return
                 if len(filtered) >= result_cap:
                     break
                 if last_level != 0:
@@ -2352,6 +2451,7 @@ class _QtFilterPanel(QDockWidget):
         # 取新序号 + 通过 Signal 触发 worker（跨线程 QueuedConnection）
         self._filter_epoch += 1
         ep = self._filter_epoch
+        self._filter_worker.cancel_before(ep)
         level_idx = self._level_box.currentIndex()
         self._info_lbl.setText('筛选中…')
         # 注入当前 tab 引用（轻量，不拷贝数据），worker 直接读 lines/tags
@@ -2392,6 +2492,11 @@ class _QtFilterPanel(QDockWidget):
     def _apply_filter_incremental(self, new_count: int):
         """增量筛选：扫 [last, last+new_count)，cap = _get_filter_max() - len(already)。"""
         if self._tab is None:
+            return
+        # 实时追加量大或启用关键字时，不能在 UI 线程逐行正则匹配；
+        # 交给已有的可取消后台筛选 worker，全量结果通过 epoch 覆盖旧结果。
+        if new_count > FILTER_INSERT_BATCH or self._regex_edit.text():
+            self._apply_filter()
             return
         lines = self._tab.all_lines()
         tags = self._tab._line_tags
@@ -2681,8 +2786,9 @@ class _QtFilterPanel(QDockWidget):
     def shutdown_filter_thread(self):
         """关闭 worker 线程：主窗口 closeEvent 时调用，避免 QThread 析构警告。"""
         try:
-            # 推进 epoch 让 worker 即便完成也丢弃结果
+            # 推进 epoch 并协作式取消正在扫描的 worker。
             self._filter_epoch += 1
+            self._filter_worker.cancel_before(self._filter_epoch)
             self._filter_thread.quit()
             self._filter_thread.wait(2000)  # 最多等 2s
         except Exception:

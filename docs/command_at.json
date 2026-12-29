@@ -63,7 +63,7 @@
     "loop_count": 1
   },
   {
-    "cmd": "AT+VRESET=3,1%",
+    "cmd": "AT+VRESET=1,1%",
     "desc": "VCU重启",
     "seq": 0,
     "period_ms": 0,
@@ -231,7 +231,7 @@
     "loop_count": 1
   },
   {
-    "cmd": "AT+VMPARA=3,B,515%",
+    "cmd": "AT+EBDCLIFTCTRL=1,0,645%",
     "desc": "",
     "seq": 0,
     "period_ms": 0,
