@@ -860,13 +860,13 @@ def test_app_on_theme_pref_selected_resolves(app, tmp_path, monkeypatch):
 
 
 def test_app_on_theme_specific_selected_updates(app, tmp_path):
-    """选具体主题 'monokai'（深色）在 pref=auto 下切到 dark（v1.4.0：
-    选主题即用户意图明确，auto 下选浅色主题也要切浅色模式）。"""
+    """pref=auto 选具体主题：保持 auto（跟随系统不失效），只更新对应
+    深浅的默认映射并立即预览应用（v1.5.0 VSCode 式语义）。"""
     from serial_debug.infra import config
     app.theme_pref = 'auto'
     app._on_theme_specific_selected('monokai')
     assert app.theme_name == 'monokai'
-    assert app.theme_pref == 'dark'  # 深色主题 → 深色模式
+    assert app.theme_pref == 'auto'  # 跟随系统模式保持，不被固定
     cfg = config.load()
     assert cfg['theme_specific_dark'] == 'monokai'
 

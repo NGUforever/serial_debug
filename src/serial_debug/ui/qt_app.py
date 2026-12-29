@@ -1311,9 +1311,13 @@ class QtSerialDebugApp:
         kind = themes.THEME_KIND.get(theme_name)
         if kind is None:
             return
-        # 选主题即用户意图明确：选浅色主题 → 浅色模式，选深色主题 → 深色
-        # 模式（含 auto 模式下，否则用户在系统深色时选浅色主题没反应）。
-        # 仅当所选主题 kind 与当前模式不一致时才改模式。
+        if self.theme_pref == 'auto':
+            # 跟随系统模式（VSCode 语义）：选主题只更新对应深浅的默认
+            # 映射并立即预览应用，模式保持 auto——系统深浅切换仍生效。
+            themes.save_specific(kind, theme_name)
+            self._apply_theme(theme_name, pref='auto')
+            return
+        # 固定模式：选主题按其深浅把模式固定为对应值（选浅色主题→浅色模式）
         new_pref = self.theme_pref
         if self.theme_pref != kind:
             new_pref = kind
@@ -1432,13 +1436,22 @@ class QtSerialDebugApp:
             pass
 
     def _sync_theme_menu(self):
-        """根据当前 theme_pref + theme_name 同步菜单勾选。"""
+        """根据当前 theme_pref + theme_name 同步菜单勾选。
+
+        跟随系统（auto）模式下主题组不勾任何项：具体主题只是"系统深/浅
+        时的默认映射"（VSCode preferredDarkColorTheme 语义），勾上会让
+        用户误以为模式被固定。固定 light/dark 模式才勾当前具体主题。
+        """
         pref = getattr(self, 'theme_pref', 'auto')
         name = getattr(self, 'theme_name', 'dark')
         for p, act in getattr(self, '_theme_mode_actions', {}).items():
             act.setChecked(p == pref)
-        for n, act in getattr(self, '_theme_specific_actions', {}).items():
-            act.setChecked(n == name)
+        if pref == 'auto':
+            for act in getattr(self, '_theme_specific_actions', {}).values():
+                act.setChecked(False)
+        else:
+            for n, act in getattr(self, '_theme_specific_actions', {}).items():
+                act.setChecked(n == name)
 
     # ---- 菜单动作 -----------------------------------------------------
     def _open_qt_monitor(self):
